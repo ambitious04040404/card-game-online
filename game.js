@@ -661,7 +661,7 @@ function applyAction(s, p, action, rng = Math.random) {
                 pl.front.push(unit);
             else
                 pl.back.push(unit);
-            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃（2回アタック）" : ""}）`, "summon");
+            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon");
             return null;
         }
         case "cast": {
