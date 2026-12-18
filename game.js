@@ -1,7 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DECK_TYPES = exports.NORMAL_DECK = exports.DECK_RECIPES = exports.CARDS = void 0;
+exports.defOf = defOf;
 exports.cardName = cardName;
+exports.spellEffectId = spellEffectId;
 exports.bothBasesDown = bothBasesDown;
 exports.isAccelerated = isAccelerated;
 exports.energyIncome = energyIncome;
@@ -27,17 +29,26 @@ Object.defineProperty(exports, "DECK_RECIPES", { enumerable: true, get: function
 Object.defineProperty(exports, "NORMAL_DECK", { enumerable: true, get: function () { return cards_1.NORMAL_DECK; } });
 var cards_2 = require("./cards");
 Object.defineProperty(exports, "DECK_TYPES", { enumerable: true, get: function () { return cards_2.DECK_TYPES; } });
-function cardName(id) { return cards_1.CARDS[id]?.name ?? id; }
+function defOf(s, id) {
+    return s?.customCards?.[id] ?? cards_1.CARDS[id];
+}
+function cardName(id, s) {
+    return defOf(s, id)?.name ?? id;
+}
+/** 呪文の実際の効果id（カスタム呪文は spellEffectId、通常は自身のid） */
+function spellEffectId(s, id) {
+    return defOf(s, id)?.spellEffectId ?? id;
+}
 function bothBasesDown(pl) { return pl.bases[0] <= 0 && pl.bases[1] <= 0; }
 function isAccelerated(s) {
     return bothBasesDown(s.players[0]) || bothBasesDown(s.players[1]);
 }
 function energyIncome(s) { return isAccelerated(s) ? 4 : 2; }
 function effectiveCost(s, p, cardId) {
-    const c = cards_1.CARDS[cardId];
+    const c = defOf(s, cardId);
     if (!c)
         return 99;
-    if (cardId !== "dragon-breath")
+    if (spellEffectId(s, cardId) !== "dragon-breath")
         return c.cost;
     const op = s.players[1 - p];
     if (!op)
@@ -71,7 +82,7 @@ function cantAttackActive(s, u, owner) {
         return false;
     return u.cantAttackTurn > pl.turnCount || (u.cantAttackTurn === pl.turnCount && s.current === owner);
 }
-function maxAttacks(u) { return cards_1.CARDS[u.id]?.doubleAttack ? 2 : 1; }
+function maxAttacks(u) { return u.doubleAttack || cards_1.CARDS[u.id]?.doubleAttack ? 2 : 1; }
 function decisionPlayer(s) {
     if (s.phase === "over")
         return null;
@@ -113,12 +124,15 @@ function deckIdsFor(kind) {
             list.push(id);
     return list;
 }
-function validateDeckIds(ids) {
+function validateDeckIds(ids, customCards) {
     if (ids.length !== 40)
         return "デッキは40枚ちょうどにしてください";
+    const custom = Array.isArray(customCards)
+        ? Object.fromEntries(customCards.map((c) => [c.id, c]))
+        : customCards ?? {};
     const counts = new Map();
     for (const id of ids) {
-        const c = cards_1.CARDS[id];
+        const c = custom[id] ?? cards_1.CARDS[id];
         if (!c || c.token)
             return "使えないカードが含まれています";
         counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -135,12 +149,15 @@ function newPlayer(name, deckType, deckLabel) {
         counterGuaranteed: false, mulliganDone: false,
     };
 }
-function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random) {
+function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, customCards) {
     const s = {
         players: [newPlayer(names[0], deckTypes[0], deckLabels[0]), newPlayer(names[1], deckTypes[1], deckLabels[1])],
         firstPlayer: rng() < 0.5 ? 0 : 1, current: 0, turnNumber: 1,
         phase: "mulligan", pending: null, winner: null, winReason: null,
         log: [], uidCounter: 0, lastEvent: "",
+        customCards: customCards?.length
+            ? Object.fromEntries(customCards.map((c) => [c.id, c]))
+            : undefined,
     };
     s.current = s.firstPlayer;
     for (let p = 0; p < 2; p++) {
@@ -148,7 +165,7 @@ function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random) {
         pl.deck = shuffle((deckIds[p] ?? []).map((id) => ({ uid: ++s.uidCounter, id })), rng);
         drawCards(s, p, 3);
     }
-    log(s, `バトル開始。先攻は${s.players[s.firstPlayer]?.name}。マリガン（手札の引き直し）をしてください`, "turn");
+    log(s, `バトル開始。先攻は${s.players[s.firstPlayer]?.name}。手札の引き直し（マリガン）をしてください`, "turn");
     log(s, `${names[0]}：${deckLabels[0]}（40枚）／${names[1]}：${deckLabels[1]}（40枚）`);
     return s;
 }
@@ -181,7 +198,7 @@ function cleanupDead(s, causes) {
                     if (!u.token)
                         pl.discard.push({ uid: u.uid, id: u.id });
                     const cause = causes.get(u.uid);
-                    log(s, `「${cardName(u.id)}」（${pl.name}）は${cause ? `${cause}で` : ""}破壊された${u.token ? "（トークンは消滅）" : ""}`, cause?.startsWith("呪文") ? "spelldeath" : "death");
+                    log(s, `「${cardName(u.id, s)}」（${pl.name}）は${cause ? `${cause}で` : ""}破壊された${u.token ? "（トークンは消滅）" : ""}`, cause?.startsWith("呪文") ? "spelldeath" : "death");
                     return false;
                 }
                 return true;
@@ -198,7 +215,7 @@ function startTurn(s, p) {
     pl.baseDeclared = 0;
     pl.counterSourceIdx = null;
     if (pl.back.length) {
-        log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id)}」`).join("、")}）が前衛へ移動した`, "turn");
+        log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id, s)}」`).join("、")}）が前衛へ移動した`, "turn");
         pl.front = pl.front.concat(pl.back);
         pl.back = [];
     }
@@ -218,7 +235,7 @@ function startTurn(s, p) {
         drawCards(s, p, 1);
     if (s.phase === "over")
         return;
-    log(s, `${pl.name}のターン（${pl.turnCount}ターン目）― 進軍フェイズ（収入マナ+${gain}${gain === 4 ? "・決戦状態" : ""} → ${pl.energy}${isFirstTurn ? "／先攻1ターン目はドローなし" : "／1枚ドロー"}）→ メインフェイズ`, "turn");
+    log(s, `${pl.name}のターン（${pl.turnCount}ターン目）― 進軍フェイズ（マナ収入+${gain}${gain === 4 ? "・決戦状態" : ""} → ${pl.energy}${isFirstTurn ? "／先攻1ターン目はドローなし" : "／1枚ドロー"}）→ メインフェイズ`, "turn");
 }
 function nextTurn(s) {
     const next = 1 - s.current;
@@ -230,7 +247,7 @@ function spellTargetUids(s, p, spellId) {
     const me = s.players[p];
     const op = s.players[1 - p];
     const all = (pl) => pl.front.concat(pl.back).map((u) => u.uid);
-    switch (spellId) {
+    switch (spellEffectId(s, spellId)) {
         case "hono-no-ya": return { needsTarget: true, multi: 1, uids: op.front.map((u) => u.uid) };
         case "raigeki": return { needsTarget: true, multi: 1, uids: all(me).concat(all(op)) };
         case "udon": return { needsTarget: true, multi: 1, uids: all(me) };
@@ -242,7 +259,7 @@ function spellTargetUids(s, p, spellId) {
 function canPlayReason(s, p, card) {
     const pl = s.players[p];
     const op = s.players[1 - p];
-    const c = cards_1.CARDS[card.id];
+    const c = defOf(s, card.id);
     if (!c)
         return "不明なカードです";
     if (s.phase === "over")
@@ -257,23 +274,23 @@ function canPlayReason(s, p, card) {
     const eff = effectiveCost(s, p, card.id);
     if (pl.energy < eff)
         return `マナが足りません（必要${eff}${eff < c.cost ? `・基本${c.cost}から軽減` : ""}／現在${pl.energy}）`;
-    if (card.id === "goyoku-na-shukuen" && op.bases.every((b) => b > 0))
+    if (spellEffectId(s, card.id) === "goyoku-na-shukuen" && op.bases.every((b) => b > 0))
         return "相手の砦がまだ1つも破壊されていません";
-    if ((card.id === "hono-no-ya" || card.id === "dragon-breath") && op.front.length === 0)
+    if ((spellEffectId(s, card.id) === "hono-no-ya" || spellEffectId(s, card.id) === "dragon-breath") && op.front.length === 0)
         return "相手の前衛にユニットがいません";
-    if (card.id === "kaen-hosha" && op.front.length === 0 && !op.back.some((u) => u.hp <= 1))
+    if (spellEffectId(s, card.id) === "kaen-hosha" && op.front.length === 0 && !op.back.some((u) => u.hp <= 1))
         return "相手の前衛にユニットがおらず、後衛にもLP1以下のユニットがいません";
     const t = spellTargetUids(s, p, card.id);
     if (t.needsTarget && t.uids.length === 0)
         return "対象にできるユニットがいません";
-    if (card.id === "shuen" && op.front.length + op.back.length === 0)
+    if (spellEffectId(s, card.id) === "shuen" && op.front.length + op.back.length === 0)
         return "相手にユニットがいません";
     return null;
 }
 function castSpell(s, p, card, targetUids) {
     const pl = s.players[p];
     const op = s.players[1 - p];
-    const c = cards_1.CARDS[card.id];
+    const c = defOf(s, card.id);
     const reason = canPlayReason(s, p, card);
     if (reason)
         return reason;
@@ -293,18 +310,18 @@ function castSpell(s, p, card, targetUids) {
     pl.energy -= paid;
     pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
     pl.discard.push(card);
-    const targetDesc = targets.length ? targets.map((u) => `「${cardName(u.id)}」`).join("、") : "";
+    const targetDesc = targets.length ? targets.map((u) => `「${cardName(u.id, s)}」`).join("、") : "";
     log(s, `${pl.name}：呪文「${c.name}」を発動${targetDesc ? ` → ${targetDesc}` : ""}（マナ-${paid}${paid < c.cost ? `・基本${c.cost}から軽減` : ""}）`, "spell");
     const causes = new Map();
     const cause = `呪文「${c.name}」`;
-    switch (card.id) {
+    switch (spellEffectId(s, card.id)) {
         case "hono-no-ya":
             if (target) {
                 target.hp -= 1;
                 causes.set(target.uid, cause);
             }
             drawCards(s, p, 1);
-            log(s, `「${target ? cardName(target.id) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell");
+            log(s, `「${target ? cardName(target.id, s) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell");
             break;
         case "goyoku-na-shukuen": {
             const drawn = drawCards(s, p, 2);
@@ -316,7 +333,7 @@ function castSpell(s, p, card, targetUids) {
                 target.hp -= 3;
                 causes.set(target.uid, cause);
             }
-            log(s, `「${target ? cardName(target.id) : ""}」に3ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell");
+            log(s, `「${target ? cardName(target.id, s) : ""}」に3ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell");
             break;
         case "kaen-hosha": {
             const backVictims = op.back.filter((u) => u.hp <= 1);
@@ -328,7 +345,7 @@ function castSpell(s, p, card, targetUids) {
                 u.hp = 0;
                 causes.set(u.uid, cause);
             }
-            log(s, `相手の前衛すべてに1ダメージ${backVictims.length ? `／後衛のLP1以下（${backVictims.map((u) => `「${cardName(u.id)}」`).join("、")}）を破壊` : ""}`, "spell");
+            log(s, `相手の前衛すべてに1ダメージ${backVictims.length ? `／後衛のLP1以下（${backVictims.map((u) => `「${cardName(u.id, s)}」`).join("、")}）を破壊` : ""}`, "spell");
             break;
         }
         case "dragon-breath":
@@ -345,18 +362,18 @@ function castSpell(s, p, card, targetUids) {
             op.front = op.front.filter((u) => u.uid !== target.uid);
             op.back = op.back.filter((u) => u.uid !== target.uid);
             if (target.token) {
-                log(s, `相手の${row}「${cardName(target.id)}」（トークン）を手札に戻そうとしたが、トークンは消滅した`, "spell");
+                log(s, `相手の${row}「${cardName(target.id, s)}」（トークン）を手札に戻そうとしたが、トークンは消滅した`, "spell");
             }
             else {
                 op.hand.push({ uid: target.uid, id: target.id });
-                const cost = cards_1.CARDS[target.id]?.cost ?? 0;
+                const cost = defOf(s, target.id)?.cost ?? 0;
                 if (cost >= 6) {
                     const before = op.energy;
                     gainEnergy(op, 3);
-                    log(s, `相手の${row}「${cardName(target.id)}」（コスト${cost}）を手札に戻し、補償として${op.name}はマナ+${op.energy - before}（現在${op.energy}）`, "spell");
+                    log(s, `相手の${row}「${cardName(target.id, s)}」（コスト${cost}）を手札に戻し、補償として${op.name}はマナ+${op.energy - before}（現在${op.energy}）`, "spell");
                 }
                 else {
-                    log(s, `相手の${row}「${cardName(target.id)}」（コスト${cost}）を手札に戻した（5コスト以下のため補償なし）`, "spell");
+                    log(s, `相手の${row}「${cardName(target.id, s)}」（コスト${cost}）を手札に戻した（5コスト以下のため補償なし）`, "spell");
                 }
             }
             break;
@@ -373,7 +390,7 @@ function castSpell(s, p, card, targetUids) {
             const heal = Math.min(2, target.maxHp - target.hp);
             target.hp += heal;
             drawCards(s, p, 1);
-            log(s, `「${cardName(target.id)}」を${heal}回復（LP${target.hp}/${target.maxHp}）。1枚ドロー`, "heal");
+            log(s, `「${cardName(target.id, s)}」を${heal}回復（LP${target.hp}/${target.maxHp}）。1枚ドロー`, "heal");
             break;
         }
         case "koyosei-no-mure":
@@ -405,12 +422,12 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     const causes = new Map();
     if (guard) {
         guard.guarded = true;
-        log(s, `${op.name}：「${cardName(guard.id)}」がガードして割り込んだ（本来の対象は無傷）`, "guard");
+        log(s, `${op.name}：「${cardName(guard.id, s)}」がガードして割り込んだ（本来の対象は無傷）`, "guard");
         guard.hp -= attacker.atk;
         attacker.hp -= guard.atk;
-        causes.set(guard.uid, `「${cardName(attacker.id)}」のアタック（ガード）`);
-        causes.set(attacker.uid, `「${cardName(guard.id)}」のガードによるダメージ`);
-        log(s, `「${cardName(guard.id)}」に${attacker.atk}ダメージ（残りLP${Math.max(guard.hp, 0)}）／「${cardName(attacker.id)}」にガードしたユニットから${guard.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "guard");
+        causes.set(guard.uid, `「${cardName(attacker.id, s)}」のアタック（ガード）`);
+        causes.set(attacker.uid, `「${cardName(guard.id, s)}」のガードによるダメージ`);
+        log(s, `「${cardName(guard.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(guard.hp, 0)}）／「${cardName(attacker.id, s)}」にガードしたユニットから${guard.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "guard");
         cleanupDead(s, causes);
         return;
     }
@@ -421,18 +438,18 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         const u = found.unit;
         u.hp -= attacker.atk;
         attacker.hp -= u.atk;
-        causes.set(u.uid, `「${cardName(attacker.id)}」のアタック`);
-        causes.set(attacker.uid, `「${cardName(u.id)}」からのダメージ`);
-        log(s, `「${cardName(u.id)}」に${attacker.atk}ダメージ（残りLP${Math.max(u.hp, 0)}）／「${cardName(attacker.id)}」にアタック対象のユニットから${u.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "attack");
+        causes.set(u.uid, `「${cardName(attacker.id, s)}」のアタック`);
+        causes.set(attacker.uid, `「${cardName(u.id, s)}」からのダメージ`);
+        log(s, `「${cardName(u.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(u.hp, 0)}）／「${cardName(attacker.id, s)}」にアタック対象のユニットから${u.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "attack");
         cleanupDead(s, causes);
     }
     else if (target.kind === "base") {
         const wasAccelerated = isAccelerated(s);
         const idx = target.idx;
         op.bases[idx] = (op.bases[idx] ?? 0) - attacker.atk;
-        log(s, `「${cardName(attacker.id)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct");
+        log(s, `「${cardName(attacker.id, s)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct");
         if ((op.bases[idx] ?? 0) <= 0) {
-            log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id)}」のアタック）`, "struct");
+            log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id, s)}」のアタック）`, "struct");
             if (!wasAccelerated && isAccelerated(s)) {
                 log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります`, "struct");
             }
@@ -442,7 +459,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     }
     else {
         op.hq -= attacker.atk;
-        log(s, `「${cardName(attacker.id)}」が${op.name}の城に${attacker.atk}ダメージ（残り耐久${Math.max(op.hq, 0)}）`, "struct");
+        log(s, `「${cardName(attacker.id, s)}」が${op.name}の城に${attacker.atk}ダメージ（残り耐久${Math.max(op.hq, 0)}）`, "struct");
         if (op.hq <= 0) {
             s.phase = "over";
             s.winner = p;
@@ -476,7 +493,7 @@ function beginCounter(s) {
 function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
     const sourceName = sourceIdx === 2 ? "城" : `砦${sourceIdx + 1}`;
     victim.hp -= dmg;
-    log(s, `「${cardName(victim.id)}」に${sourceName}の迎撃${dmg}ダメージ（残りLP${Math.max(victim.hp, 0)}）`, "counter");
+    log(s, `「${cardName(victim.id, s)}」に${sourceName}の迎撃${dmg}ダメージ（残りLP${Math.max(victim.hp, 0)}）`, "counter");
     const causes = new Map();
     causes.set(victim.uid, `${sourceName}の迎撃${guarded ? "（ガード）" : ""}`);
     cleanupDead(s, causes);
@@ -582,7 +599,7 @@ function applyAction(s, p, action, rng = Math.random) {
             if (!target)
                 return "迎撃の対象はアタック側の前衛から選んでください";
             const sourceName = pend.sourceIdx === 2 ? "城" : `砦${pend.sourceIdx + 1}`;
-            log(s, `${pl.name}：${sourceName}の迎撃で「${cardName(target.id)}」を狙う（${pend.dmg}ダメージ）`, "counter");
+            log(s, `${pl.name}：${sourceName}の迎撃で「${cardName(target.id, s)}」を狙う（${pend.dmg}ダメージ）`, "counter");
             if (eligibleGuards(s, attackerSide, target.uid).length > 0) {
                 s.pending = { kind: "counterGuard", player: attackerSide, targetUid: target.uid, dmg: pend.dmg, sourceIdx: pend.sourceIdx };
             }
@@ -606,7 +623,7 @@ function applyAction(s, p, action, rng = Math.random) {
                 if (!guard)
                     return "そのユニットではガードできません";
                 guard.guarded = true;
-                log(s, `${pl.name}：「${cardName(guard.id)}」が迎撃をガードした（本来の対象「${cardName(target.id)}」は無傷）`, "guard");
+                log(s, `${pl.name}：「${cardName(guard.id, s)}」が迎撃をガードした（本来の対象「${cardName(target.id, s)}」は無傷）`, "guard");
             }
             else {
                 log(s, `${pl.name}：迎撃をガードしなかった`, "guard");
@@ -622,7 +639,7 @@ function applyAction(s, p, action, rng = Math.random) {
             const card = pl.hand.find((c) => c.uid === action.uid);
             if (!card)
                 return "手札にそのカードがありません";
-            const c = cards_1.CARDS[card.id];
+            const c = defOf(s, card.id);
             if (!c || c.type !== "unit")
                 return "ユニットではありません";
             const reason = canPlayReason(s, p, card);
@@ -630,18 +647,22 @@ function applyAction(s, p, action, rng = Math.random) {
                 return reason;
             pl.energy -= c.cost;
             pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
-            pl.back.push({
+            const unit = {
                 uid: card.uid, id: card.id, atk: c.atk ?? 0, hp: c.hp ?? 1, maxHp: c.hp ?? 1,
-                attacksUsed: 0, guarded: false,
-            });
-            log(s, `${pl.name}：「${c.name}」を後衛に召喚（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon");
+                attacksUsed: 0, guarded: false, doubleAttack: !!c.doubleAttack,
+            };
+            if (c.haste)
+                pl.front.push(unit);
+            else
+                pl.back.push(unit);
+            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃（2回アタック）" : ""}）`, "summon");
             return null;
         }
         case "cast": {
             const card = pl.hand.find((c) => c.uid === action.uid);
             if (!card)
                 return "手札にそのカードがありません";
-            if (cards_1.CARDS[card.id]?.type !== "spell")
+            if (defOf(s, card.id)?.type !== "spell")
                 return "呪文ではありません";
             return castSpell(s, p, card, action.targets);
         }
@@ -659,7 +680,7 @@ function applyAction(s, p, action, rng = Math.random) {
             pl.discard.push(card);
             pl.converted = true;
             gainEnergy(pl, 1);
-            log(s, `${pl.name}：「${cardName(card.id)}」を錬成してマナ+1（現在${pl.energy}）`);
+            log(s, `${pl.name}：「${cardName(card.id, s)}」を錬成してマナ+1（現在${pl.energy}）`);
             return null;
         }
         case "attack": {
@@ -703,9 +724,9 @@ function applyAction(s, p, action, rng = Math.random) {
                 pl.counterSourceIdx = 2;
             }
             const targetDesc = target.kind === "unit"
-                ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "")}」`
+                ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "", s)}」`
                 : target.kind === "base" ? `砦${target.idx + 1}` : "城";
-            log(s, `${pl.name}：「${cardName(attacker.id)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言`, "attack");
+            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言`, "attack");
             const guards = eligibleGuards(s, 1 - p, target.kind === "unit" ? target.uid : null);
             if (guards.length > 0) {
                 s.pending = { kind: "guard", defender: 1 - p, attackerUid: attacker.uid, target };

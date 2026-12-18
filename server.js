@@ -1,15 +1,15 @@
 "use strict";
 /**
- * カードゲーム オンライン対戦 — Render等に載せられる単体Nodeサーバー。
+ * 満足キャッスル（仮）オンライン対戦 — Render等に載せられる単体Nodeサーバー。
  * 依存パッケージなし（Node標準モジュールのみ）。
- * フロント（public/）の配信と、ルーム対戦API（POST /actions）を担当する。
+ * フロント（index.html + assets.json）の配信と、ルーム対戦API（POST /actions）を担当する。
  * ゲームルール本体は game.js / cards.js（src/*.ts からコンパイル）。
  */
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { applyAction, createGame, deckIdsFor, validateDeckIds, viewFor } = require("./game");
+const { CARDS, applyAction, createGame, deckIdsFor, validateDeckIds, viewFor } = require("./game");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -21,13 +21,15 @@ const DATA_FILE = process.env.DATA_FILE === "off"
   ? null
   : (process.env.DATA_FILE || path.join(__dirname, "data.json"));
 const ROOM_TTL_MS = 7 * 24 * 3600 * 1000;
-const MAX_BODY = 256 * 1024;
+const MAX_BODY = 8 * 1024 * 1024; // カスタムカードのイラスト(data URL)を含むため
 
 // ---------------------------------------------------------------- state
 /** @type {Map<string, object>} code -> room */
 const rooms = new Map();
 /** @type {Map<string, object>} deckId -> deck */
 const customDecks = new Map();
+/** @type {Map<string, object>} `${ownerHash}:${cardId}` -> custom card */
+const customCards = new Map();
 
 function loadData() {
   if (!DATA_FILE) return;
@@ -36,7 +38,8 @@ function loadData() {
     const data = JSON.parse(raw);
     for (const room of data.rooms || []) rooms.set(room.code, room);
     for (const deck of data.decks || []) customDecks.set(deck.id, deck);
-    console.log(`loaded ${rooms.size} rooms, ${customDecks.size} custom decks`);
+    for (const card of data.cards || []) customCards.set(`${card.ownerHash}:${card.def.id}`, card);
+    console.log(`loaded ${rooms.size} rooms, ${customDecks.size} custom decks, ${customCards.size} custom cards`);
   } catch (err) {
     if (err.code !== "ENOENT") console.warn("data load failed:", err.message);
   }
@@ -51,6 +54,7 @@ function saveData() {
       fs.writeFileSync(tmp, JSON.stringify({
         rooms: [...rooms.values()],
         decks: [...customDecks.values()],
+        cards: [...customCards.values()],
       }));
       fs.renameSync(tmp, DATA_FILE);
     } catch (err) {
@@ -76,18 +80,50 @@ function newCode() {
   for (let i = 0; i < 6; i++) code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
   return code;
 }
+const SPELL_EFFECT_IDS = [
+  "hono-no-ya", "udon", "soukan-no-kaze", "koyosei-no-mure", "goyoku-na-shukuen",
+  "kaen-hosha", "raigeki", "dragon-breath", "geigeki-no-gorei", "shuen",
+];
+/** クライアントから来たカスタムカード定義を、許可した形だけに絞る（actions.ts と同じ検証）。 */
+function sanitizeCustomCard(input) {
+  if (!input || typeof input !== "object") return null;
+  const { id, name, type, cost } = input;
+  if (typeof id !== "string" || id.length < 3 || id.length > 60) return null;
+  if (!id.startsWith("custom-") || CARDS[id]) return null;
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 24) return null;
+  if (type !== "unit" && type !== "spell") return null;
+  if (!Number.isInteger(cost) || cost < 0 || cost > 15) return null;
+  const intOr = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+  const def = { id, name: name.replace(/\s+/g, " ").trim().slice(0, 24) || "カスタムカード", type, cost, custom: true };
+  if (type === "unit") {
+    def.atk = intOr(input.atk, 0, 20) ?? 1;
+    def.hp = intOr(input.hp, 1, 30) ?? 1;
+    if (input.haste === true) def.haste = true;
+    if (input.doubleAttack === true) def.doubleAttack = true;
+  } else if (typeof input.spellEffectId === "string" && SPELL_EFFECT_IDS.includes(input.spellEffectId)) {
+    def.spellEffectId = input.spellEffectId;
+  }
+  if (typeof input.effect === "string" && input.effect.trim()) def.effect = input.effect.trim().slice(0, 300);
+  if (typeof input.image === "string" && input.image.length <= 240000 &&
+      /^data:image\/(jpeg|png|webp);base64,/.test(input.image)) def.image = input.image;
+  return def;
+}
 function resolveDeck(deck) {
   if (!deck || typeof deck !== "object") return { error: "デッキが指定されていません" };
   const deckType = cleanText(deck.deckType, "", 40);
   const deckLabel = cleanText(deck.deckLabel, "デッキ", 30);
   if (!deckType) return { error: "デッキが指定されていません" };
   if (deckType === "custom") {
-    const ids = Array.isArray(deck.deckIds) ? deck.deckIds.filter((x) => typeof x === "string") : [];
-    const err = validateDeckIds(ids);
+    const ids = Array.isArray(deck.deckIds)
+      ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
+    const defs = (Array.isArray(deck.customCards) ? deck.customCards.slice(0, 60) : [])
+      .map(sanitizeCustomCard).filter(Boolean);
+    const err = validateDeckIds(ids, defs);
     if (err) return { error: err };
-    return { deckType, deckLabel, ids };
+    const used = new Set(ids);
+    return { deckType, deckLabel, ids, customCards: defs.filter((c) => used.has(c.id)) };
   }
-  return { deckType, deckLabel, ids: deckIdsFor(deckType) };
+  return { deckType, deckLabel, ids: deckIdsFor(deckType), customCards: [] };
 }
 function seatOf(room, tokenHash) {
   if (room.hostTokenHash === tokenHash) return 0;
@@ -134,11 +170,14 @@ function loadRoom(code) {
   return room;
 }
 function startState(room) {
+  const custom = [...(room.hostCustomCards || []), ...(room.guestCustomCards || [])];
   return createGame(
     [room.hostName, room.guestName || "ゲスト"],
     [room.hostDeckType, room.guestDeckType || "normal"],
     [room.hostDeckLabel, room.guestDeckLabel || "通常デッキ"],
     [room.hostDeckIds, room.guestDeckIds || []],
+    Math.random,
+    custom,
   );
 }
 
@@ -206,7 +245,8 @@ const actions = {
         hostTokenHash: hashToken(args.token), guestTokenHash: null,
         hostName: cleanText(args.name, "ホスト", 12), guestName: null,
         hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
-        guestDeckType: null, guestDeckLabel: null, guestDeckIds: null,
+        hostCustomCards: deck.customCards,
+        guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
         state: null, version: 1, rematchHost: 0, rematchGuest: 0,
         createdAt: now, updatedAt: now,
       };
@@ -232,6 +272,7 @@ const actions = {
     room.guestDeckType = deck.deckType;
     room.guestDeckLabel = deck.deckLabel;
     room.guestDeckIds = deck.ids;
+    room.guestCustomCards = deck.customCards;
     room.status = "playing";
     room.state = startState(room);
     touch(room);
@@ -272,6 +313,17 @@ const actions = {
     const seat = seatOf(room, hashToken(args.token));
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (room.status !== "finished") return roomResult(room, seat, "対戦終了後に再戦できます");
+    if (args.deck) {
+      const deck = resolveDeck(args.deck);
+      if (deck.error) return roomResult(room, seat, deck.error);
+      if (seat === 0) {
+        room.hostDeckType = deck.deckType; room.hostDeckLabel = deck.deckLabel;
+        room.hostDeckIds = deck.ids; room.hostCustomCards = deck.customCards;
+      } else {
+        room.guestDeckType = deck.deckType; room.guestDeckLabel = deck.deckLabel;
+        room.guestDeckIds = deck.ids; room.guestCustomCards = deck.customCards;
+      }
+    }
     if (seat === 0) room.rematchHost = 1; else room.rematchGuest = 1;
     if (room.rematchHost === 1 && room.rematchGuest === 1) {
       room.state = startState(room);
@@ -318,9 +370,11 @@ const actions = {
       if (n > 0) counts[id] = n;
       for (let i = 0; i < n; i++) ids.push(id);
     }
-    const err = validateDeckIds(ids);
-    if (err) return { ok: false, error: err, id: null };
     const ownerHash = hashToken(args.ownerKey);
+    const ownDefs = [...customCards.values()]
+      .filter((c) => c.ownerHash === ownerHash).map((c) => c.def);
+    const err = validateDeckIds(ids, ownDefs);
+    if (err) return { ok: false, error: err, id: null };
     const name = cleanText(args.name, "カスタムデッキ", 24);
     const now = Date.now();
     if (args.id) {
@@ -338,6 +392,40 @@ const actions = {
     customDecks.set(id, { id, ownerHash, name, counts, createdAt: now, updatedAt: now });
     saveData();
     return { ok: true, error: null, id };
+  },
+
+  listCustomCards(args) {
+    if (!isValidToken(args.ownerKey)) return { cards: [] };
+    const ownerHash = hashToken(args.ownerKey);
+    const cards = [...customCards.values()]
+      .filter((c) => c.ownerHash === ownerHash)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((c) => c.def);
+    return { cards };
+  },
+
+  saveCustomCard(args) {
+    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです" };
+    const def = sanitizeCustomCard(args.card);
+    if (!def) return { ok: false, error: "カスタムカードの内容が不正です" };
+    const ownerHash = hashToken(args.ownerKey);
+    const key = `${ownerHash}:${def.id}`;
+    const mine = customCards.get(key);
+    if (!mine) {
+      const count = [...customCards.values()].filter((c) => c.ownerHash === ownerHash).length;
+      if (count >= 60) return { ok: false, error: "カスタムカードは最大60枚までです。不要なカードを削除してください" };
+    }
+    const now = Date.now();
+    customCards.set(key, { ownerHash, def, createdAt: mine ? mine.createdAt : now, updatedAt: now });
+    saveData();
+    return { ok: true, error: null };
+  },
+
+  deleteCustomCard(args) {
+    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです" };
+    customCards.delete(`${hashToken(args.ownerKey)}:${String(args.id || "")}`);
+    saveData();
+    return { ok: true, error: null };
   },
 
   deleteDeck(args) {
@@ -387,6 +475,7 @@ function serveStatic(req, res, urlPath) {
     if(req.method==="HEAD"){res.end();return;}
     res.end(buf); return;
   }
+  if (rel !== "index.html") { res.writeHead(404); res.end("not found"); return; }
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       // SPAフォールバック（アセット以外）
