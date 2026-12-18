@@ -250,9 +250,9 @@ function spellTargetUids(s, p, spellId) {
     switch (spellEffectId(s, spellId)) {
         case "hono-no-ya": return { needsTarget: true, multi: 1, uids: op.front.map((u) => u.uid) };
         case "raigeki": return { needsTarget: true, multi: 1, uids: all(me).concat(all(op)) };
-        case "udon": return { needsTarget: true, multi: 1, uids: all(me) };
+        case "udon": return { needsTarget: true, multi: 2, uids: all(me) };
         case "soukan-no-kaze": return { needsTarget: true, multi: 1, uids: all(op) };
-        case "geigeki-no-gorei": return { needsTarget: true, multi: 2, uids: all(op) };
+        case "reito-ice": return { needsTarget: true, multi: 1, uids: all(op) };
         default: return { needsTarget: false, multi: 0, uids: [] };
     }
 }
@@ -378,19 +378,25 @@ function castSpell(s, p, card, targetUids) {
             }
             break;
         }
-        case "geigeki-no-gorei":
+        case "reito-ice":
             for (const u of targets)
                 u.cantAttackTurn = op.turnCount + 1;
             op.counterGuaranteed = true;
-            log(s, `${targetDesc}は次の相手ターンにアタックできない（ガードは可能）。迎撃保証：${op.name}の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する`, "spell");
+            drawCards(s, p, 1);
+            log(s, `${targetDesc}は次の相手ターンにアタックできない（ガードは可能）。迎撃保証：${op.name}の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する。1枚ドロー`, "spell");
             break;
         case "udon": {
-            if (!target)
+            if (!targets.length)
                 break;
-            const heal = Math.min(2, target.maxHp - target.hp);
-            target.hp += heal;
+            const each = targets.length === 1 ? 2 : 1;
+            const parts = [];
+            for (const u of targets) {
+                const heal = Math.min(each, u.maxHp - u.hp);
+                u.hp += heal;
+                parts.push(`「${cardName(u.id, s)}」を${heal}回復（LP${u.hp}/${u.maxHp}）`);
+            }
             drawCards(s, p, 1);
-            log(s, `「${cardName(target.id, s)}」を${heal}回復（LP${target.hp}/${target.maxHp}）。1枚ドロー`, "heal");
+            log(s, `${parts.join("／")}。1枚ドロー`, "heal");
             break;
         }
         case "koyosei-no-mure":
@@ -692,7 +698,7 @@ function applyAction(s, p, action, rng = Math.random) {
             if (attacker.attacksUsed >= maxAttacks(attacker))
                 return "このユニットはアタック済みです";
             if (cantAttackActive(s, attacker, p))
-                return "迎撃の号令により、このターンはアタックできません";
+                return "冷凍アイスにより、このターンはアタックできません";
             const target = action.target;
             if (attacker.token && target.kind !== "unit")
                 return "トークンは砦・城をアタックできません";

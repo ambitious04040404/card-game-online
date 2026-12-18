@@ -82,7 +82,7 @@ function newCode() {
 }
 const SPELL_EFFECT_IDS = [
   "hono-no-ya", "udon", "soukan-no-kaze", "koyosei-no-mure", "goyoku-na-shukuen",
-  "kaen-hosha", "raigeki", "dragon-breath", "geigeki-no-gorei", "shuen",
+  "kaen-hosha", "raigeki", "dragon-breath", "reito-ice", "shuen",
 ];
 /** クライアントから来たカスタムカード定義を、許可した形だけに絞る（actions.ts と同じ検証）。 */
 function sanitizeCustomCard(input) {

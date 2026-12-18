@@ -365,7 +365,7 @@ exports.CARDS = {
         "name": "うどん",
         "type": "spell",
         "cost": 2,
-        "effect": "味方ユニット1体のLPを2回復し、1枚ドローする"
+        "effect": "味方の前衛・後衛を問わず、ユニット最大2体まで選ぶ。選んだユニットのLPを合計2回復する（1体だけ選んだ場合はそのユニットを2回復、2体選んだ場合はそれぞれ1回復）。1枚ドローする"
     },
     "soukan-no-kaze": {
         "name": "送還の風",
@@ -373,11 +373,11 @@ exports.CARDS = {
         "cost": 2,
         "effect": "相手の前衛・後衛を問わず、ユニット1体を手札に戻す。そのユニットが6コスト以上なら、相手のマナを3回復する（上限10）"
     },
-    "geigeki-no-gorei": {
-        "name": "迎撃の号令",
+    "reito-ice": {
+        "name": "冷凍アイス",
         "type": "spell",
         "cost": 2,
-        "effect": "相手の前衛・後衛を問わず、ユニット最大2体を選ぶ。そのユニットは次の相手ターンにアタックできない。迎撃保証。（迎撃保証：相手の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する。通常の迎撃と合わせて合計1回）"
+        "effect": "相手の前衛・後衛を問わず、ユニット1体を選ぶ。そのユニットは次の相手ターンにアタックできない。迎撃保証。1枚ドローする。（迎撃保証：相手の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する。通常の迎撃と合わせて合計1回）"
     },
     "kaen-hosha": {
         "name": "火炎放射",
@@ -410,22 +410,22 @@ exports.DECK_RECIPES = {
         "hoshikuzu-miko": 3,
         "mori-koyosei": 3,
         "totsugekihei": 3,
-        "kage-okami": 3,
+        "kage-okami": 2,
         "koyosei-no-mure": 2,
         "goyoku-na-shukuen": 2,
         "hono-no-ya": 3,
-        "soukan-no-kaze": 2,
+        "soukan-no-kaze": 3,
         "ono-senshi": 3,
         "minarai-kenshi": 1,
         "kogen-yagyu": 1,
-        "kaen-hosha": 1,
         "kyosenshi": 3,
         "sokenshi": 2,
         "ryu-kihei": 2,
         "jujin-senshi": 1,
         "hono-majutsushi": 3,
         "kaminari-madoushi": 1,
-        "ogon": 1
+        "ogon": 1,
+        "raigeki": 1,
     },
     "midrange": {
         "hoshikuzu-miko": 2,
@@ -434,7 +434,7 @@ exports.DECK_RECIPES = {
         "mori-shugohei": 1,
         "koyosei-no-mure": 1,
         "goyoku-na-shukuen": 2,
-        "geigeki-no-gorei": 2,
+        "reito-ice": 2,
         "hono-no-ya": 2,
         "udon": 1,
         "soukan-no-kaze": 2,
@@ -451,25 +451,24 @@ exports.DECK_RECIPES = {
         "ogon": 2,
         "dragon-breath": 1,
         "rengoku-daikenshi": 1,
-        "kodai-kyoryu": 1,
-        "shuen": 1
+        "shuen": 2,
     },
     "control": {
         "mori-shugohei": 1,
         "jomon-eihei": 2,
         "koyosei-no-mure": 1,
-        "geigeki-no-gorei": 2,
+        "reito-ice": 2,
         "hono-no-ya": 3,
         "soukan-no-kaze": 2,
         "sekiheki-golem": 2,
         "tate-minarai": 2,
         "koduck": 2,
-        "kaen-hosha": 2,
-        "jomon-shugozo": 1,
+        "kaen-hosha": 1,
+        "jomon-shugozo": 2,
         "otaate-kishi": 2,
-        "shugo-kishi": 2,
+        "shugo-kishi": 3,
         "ryu-kihei": 2,
-        "raigeki": 2,
+        "raigeki": 1,
         "teppeki": 2,
         "treant": 1,
         "dragon-breath": 1,
@@ -483,12 +482,11 @@ exports.DECK_RECIPES = {
         "shuen": 1
     },
     "ramp": {
-        "hoshikuzu-miko": 2,
+        "hoshikuzu-miko": 1,
         "mori-koyosei": 1,
         "jomon-eihei": 2,
         "mori-shugohei": 2,
         "udon": 3,
-        "hono-no-ya": 1,
         "sekiheki-golem": 3,
         "tate-minarai": 2,
         "koduck": 2,
@@ -498,7 +496,7 @@ exports.DECK_RECIPES = {
         "kekkai-kyoseki": 1,
         "teppeki": 2,
         "treant": 1,
-        "dragon-breath": 1,
+        "dragon-breath": 2,
         "daichi-kyojin": 1,
         "ogon": 1,
         "kaminari-madoushi": 1,
@@ -509,15 +507,16 @@ exports.DECK_RECIPES = {
         "seiso-ryukishicho": 1,
         "kodai-kyoryu": 1,
         "reimei-no-tenshou-kishi": 1,
-        "shuen": 2
+        "shuen": 2,
+        "soukan-no-kaze": 1,
     },
     "rampcontrol": {
         "mori-shugohei": 3,
         "koduck": 3,
-        "kaen-hosha": 3,
+        "kaen-hosha": 2,
         "iyashi-miko": 3,
         "tate-minarai": 1,
-        "otaate-kishi": 3,
+        "otaate-kishi": 2,
         "raigeki": 2,
         "dragon-breath": 3,
         "treant": 1,
@@ -529,7 +528,8 @@ exports.DECK_RECIPES = {
         "seiryu": 2,
         "eiyu-o": 1,
         "kodai-kyoryu": 3,
-        "shuen": 3
+        "shuen": 3,
+        "sekiheki-golem": 2,
     },
     "strongest": {
         "hoshikuzu-miko": 3,
@@ -541,12 +541,13 @@ exports.DECK_RECIPES = {
         "soukan-no-kaze": 1,
         "ono-senshi": 3,
         "minarai-kenshi": 3,
-        "kogen-yagyu": 2,
-        "kaen-hosha": 3,
+        "kogen-yagyu": 3,
+        "kaen-hosha": 2,
         "kyosenshi": 3,
-        "sokenshi": 3,
+        "sokenshi": 2,
         "ryu-kihei": 3,
-        "hono-majutsushi": 3
+        "hono-majutsushi": 3,
+        "kaminari-madoushi": 1,
     },
     "mofumofu": {
         "yume-no-koju": 3,
@@ -630,8 +631,8 @@ exports.DECK_TYPES = [
     {
         "id": "strongest",
         "label": "最強デッキ",
-        "desc": "アグロ改・火炎放射3枚",
-        "note": "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りの最強デッキ。「火炎放射」3枚で相手の前衛を焼き払いながら押し切ります。"
+        "desc": "アグロ改・火炎放射2枚",
+        "note": "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りの最強デッキ。「火炎放射」2枚で相手の前衛を焼き払いながら押し切ります。"
     },
     {
         "id": "mofumofu",
