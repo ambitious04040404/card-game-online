@@ -1,0 +1,1 @@
+{"description":"オリジナル1対1カードゲーム オンライン対戦（ルームコード対戦・CPU対戦・デッキ作成）","engines":{"node":">=18"},"main":"server.js","name":"card-game-online","private":true,"scripts":{"start":"node server.js","test":"node scripts/smoke.mjs"},"version":"1.0.0"}

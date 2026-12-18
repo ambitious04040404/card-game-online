@@ -1,0 +1,746 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.DECK_TYPES = exports.NORMAL_DECK = exports.DECK_RECIPES = exports.CARDS = void 0;
+exports.cardName = cardName;
+exports.bothBasesDown = bothBasesDown;
+exports.isAccelerated = isAccelerated;
+exports.energyIncome = energyIncome;
+exports.effectiveCost = effectiveCost;
+exports.findUnit = findUnit;
+exports.eligibleGuards = eligibleGuards;
+exports.cantAttackActive = cantAttackActive;
+exports.maxAttacks = maxAttacks;
+exports.decisionPlayer = decisionPlayer;
+exports.deckIdsFor = deckIdsFor;
+exports.validateDeckIds = validateDeckIds;
+exports.createGame = createGame;
+exports.spellTargetUids = spellTargetUids;
+exports.canPlayReason = canPlayReason;
+exports.applyAction = applyAction;
+exports.viewFor = viewFor;
+// 共有ゲームエンジン：CPU戦（クライアント）とオンライン対戦（サーバー）の両方で使う。
+// ルールは既存「カードゲーム テストプレイ」から引き継ぎ、判断待ち（ガード・迎撃・
+// 戦利品）を pending として明示することで、判断権を相手端末へ渡せる形にした。
+const cards_1 = require("./cards");
+Object.defineProperty(exports, "CARDS", { enumerable: true, get: function () { return cards_1.CARDS; } });
+Object.defineProperty(exports, "DECK_RECIPES", { enumerable: true, get: function () { return cards_1.DECK_RECIPES; } });
+Object.defineProperty(exports, "NORMAL_DECK", { enumerable: true, get: function () { return cards_1.NORMAL_DECK; } });
+var cards_2 = require("./cards");
+Object.defineProperty(exports, "DECK_TYPES", { enumerable: true, get: function () { return cards_2.DECK_TYPES; } });
+function cardName(id) { return cards_1.CARDS[id]?.name ?? id; }
+function bothBasesDown(pl) { return pl.bases[0] <= 0 && pl.bases[1] <= 0; }
+function isAccelerated(s) {
+    return bothBasesDown(s.players[0]) || bothBasesDown(s.players[1]);
+}
+function energyIncome(s) { return isAccelerated(s) ? 4 : 2; }
+function effectiveCost(s, p, cardId) {
+    const c = cards_1.CARDS[cardId];
+    if (!c)
+        return 99;
+    if (cardId !== "dragon-breath")
+        return c.cost;
+    const op = s.players[1 - p];
+    if (!op)
+        return c.cost;
+    return Math.max(1, c.cost - (op.front.length + op.back.length));
+}
+function findUnit(s, uid) {
+    for (let p = 0; p < 2; p++) {
+        const pl = s.players[p];
+        if (!pl)
+            continue;
+        for (const row of ["front", "back"]) {
+            const u = pl[row].find((x) => x.uid === uid);
+            if (u)
+                return { unit: u, owner: p, row };
+        }
+    }
+    return null;
+}
+function eligibleGuards(s, p, excludeUid) {
+    const pl = s.players[p];
+    if (!pl)
+        return [];
+    return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && u.uid !== excludeUid);
+}
+function cantAttackActive(s, u, owner) {
+    if (!u.cantAttackTurn)
+        return false;
+    const pl = s.players[owner];
+    if (!pl)
+        return false;
+    return u.cantAttackTurn > pl.turnCount || (u.cantAttackTurn === pl.turnCount && s.current === owner);
+}
+function maxAttacks(u) { return cards_1.CARDS[u.id]?.doubleAttack ? 2 : 1; }
+function decisionPlayer(s) {
+    if (s.phase === "over")
+        return null;
+    if (s.pending) {
+        switch (s.pending.kind) {
+            case "guard": return s.pending.defender;
+            case "bonus": return s.pending.player;
+            case "counterTarget": return s.pending.chooser;
+            case "counterGuard": return s.pending.player;
+        }
+    }
+    if (s.phase === "mulligan")
+        return null;
+    return s.current;
+}
+function log(s, text, kind = "system") {
+    s.log.push({ text, kind });
+    if (s.log.length > 300)
+        s.log.splice(0, s.log.length - 300);
+    s.lastEvent = text;
+}
+function gainEnergy(pl, n) { pl.energy = Math.min(10, pl.energy + n); }
+function shuffle(a, rng) {
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+    }
+    return a;
+}
+function deckIdsFor(kind) {
+    const recipe = cards_1.DECK_RECIPES[kind];
+    if (!recipe)
+        return cards_1.NORMAL_DECK.slice();
+    const list = [];
+    for (const [id, n] of Object.entries(recipe))
+        for (let i = 0; i < n; i++)
+            list.push(id);
+    return list;
+}
+function validateDeckIds(ids) {
+    if (ids.length !== 40)
+        return "デッキは40枚ちょうどにしてください";
+    const counts = new Map();
+    for (const id of ids) {
+        const c = cards_1.CARDS[id];
+        if (!c || c.token)
+            return "使えないカードが含まれています";
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+        if ((counts.get(id) ?? 0) > 3)
+            return "同じカードは最大3枚までです";
+    }
+    return null;
+}
+function newPlayer(name, deckType, deckLabel) {
+    return {
+        name, deckType, deckLabel, deck: [], hand: [], front: [], back: [], discard: [],
+        energy: 1, bases: [3, 3], hq: 10, turnCount: 0, converted: false,
+        attackStarted: false, baseDeclared: 0, counterSourceIdx: null,
+        counterGuaranteed: false, mulliganDone: false,
+    };
+}
+function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random) {
+    const s = {
+        players: [newPlayer(names[0], deckTypes[0], deckLabels[0]), newPlayer(names[1], deckTypes[1], deckLabels[1])],
+        firstPlayer: rng() < 0.5 ? 0 : 1, current: 0, turnNumber: 1,
+        phase: "mulligan", pending: null, winner: null, winReason: null,
+        log: [], uidCounter: 0, lastEvent: "",
+    };
+    s.current = s.firstPlayer;
+    for (let p = 0; p < 2; p++) {
+        const pl = s.players[p];
+        pl.deck = shuffle((deckIds[p] ?? []).map((id) => ({ uid: ++s.uidCounter, id })), rng);
+        drawCards(s, p, 3);
+    }
+    log(s, `バトル開始。先攻は${s.players[s.firstPlayer]?.name}。マリガン（手札の引き直し）をしてください`, "turn");
+    log(s, `${names[0]}：${deckLabels[0]}（40枚）／${names[1]}：${deckLabels[1]}（40枚）`);
+    return s;
+}
+function drawCards(s, p, n) {
+    const pl = s.players[p];
+    let drawn = 0;
+    for (let i = 0; i < n; i++) {
+        const card = pl.deck.pop();
+        if (!card) {
+            if (s.phase !== "over") {
+                s.phase = "over";
+                s.winner = 1 - p;
+                s.winReason = "deck";
+                s.pending = null;
+                log(s, `${pl.name}はデッキを引けなかったため敗北。${s.players[1 - p]?.name}の勝利！`, "struct");
+            }
+            break;
+        }
+        pl.hand.push(card);
+        drawn++;
+    }
+    return drawn;
+}
+function cleanupDead(s, causes) {
+    for (let p = 0; p < 2; p++) {
+        const pl = s.players[p];
+        for (const row of ["front", "back"]) {
+            pl[row] = pl[row].filter((u) => {
+                if (u.hp <= 0) {
+                    if (!u.token)
+                        pl.discard.push({ uid: u.uid, id: u.id });
+                    const cause = causes.get(u.uid);
+                    log(s, `「${cardName(u.id)}」（${pl.name}）は${cause ? `${cause}で` : ""}破壊された${u.token ? "（トークンは消滅）" : ""}`, cause?.startsWith("呪文") ? "spelldeath" : "death");
+                    return false;
+                }
+                return true;
+            });
+        }
+    }
+}
+function startTurn(s, p) {
+    const pl = s.players[p];
+    s.current = p;
+    pl.turnCount++;
+    pl.converted = false;
+    pl.attackStarted = false;
+    pl.baseDeclared = 0;
+    pl.counterSourceIdx = null;
+    if (pl.back.length) {
+        log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id)}」`).join("、")}）が前衛へ移動した`, "turn");
+        pl.front = pl.front.concat(pl.back);
+        pl.back = [];
+    }
+    for (const u of pl.front)
+        u.attacksUsed = 0;
+    for (const u of pl.front.concat(pl.back)) {
+        if (u.cantAttackTurn && u.cantAttackTurn < pl.turnCount)
+            u.cantAttackTurn = 0;
+    }
+    for (const q of [0, 1])
+        for (const u of s.players[q].front)
+            u.guarded = false;
+    const gain = energyIncome(s);
+    gainEnergy(pl, gain);
+    const isFirstTurn = s.firstPlayer === p && pl.turnCount === 1;
+    if (!isFirstTurn)
+        drawCards(s, p, 1);
+    if (s.phase === "over")
+        return;
+    log(s, `${pl.name}のターン（${pl.turnCount}ターン目）― 進軍フェイズ（収入マナ+${gain}${gain === 4 ? "・決戦状態" : ""} → ${pl.energy}${isFirstTurn ? "／先攻1ターン目はドローなし" : "／1枚ドロー"}）→ メインフェイズ`, "turn");
+}
+function nextTurn(s) {
+    const next = 1 - s.current;
+    if (next === s.firstPlayer)
+        s.turnNumber++;
+    startTurn(s, next);
+}
+function spellTargetUids(s, p, spellId) {
+    const me = s.players[p];
+    const op = s.players[1 - p];
+    const all = (pl) => pl.front.concat(pl.back).map((u) => u.uid);
+    switch (spellId) {
+        case "hono-no-ya": return { needsTarget: true, multi: 1, uids: op.front.map((u) => u.uid) };
+        case "raigeki": return { needsTarget: true, multi: 1, uids: all(me).concat(all(op)) };
+        case "udon": return { needsTarget: true, multi: 1, uids: all(me) };
+        case "soukan-no-kaze": return { needsTarget: true, multi: 1, uids: all(op) };
+        case "geigeki-no-gorei": return { needsTarget: true, multi: 2, uids: all(op) };
+        default: return { needsTarget: false, multi: 0, uids: [] };
+    }
+}
+function canPlayReason(s, p, card) {
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    const c = cards_1.CARDS[card.id];
+    if (!c)
+        return "不明なカードです";
+    if (s.phase === "over")
+        return "バトルは終了しています";
+    if (c.type === "unit") {
+        if (pl.attackStarted)
+            return "アタックフェイズ中は召喚できません";
+        if (pl.energy < c.cost)
+            return `マナが足りません（必要${c.cost}／現在${pl.energy}）`;
+        return null;
+    }
+    const eff = effectiveCost(s, p, card.id);
+    if (pl.energy < eff)
+        return `マナが足りません（必要${eff}${eff < c.cost ? `・基本${c.cost}から軽減` : ""}／現在${pl.energy}）`;
+    if (card.id === "goyoku-na-shukuen" && op.bases.every((b) => b > 0))
+        return "相手の砦がまだ1つも破壊されていません";
+    if ((card.id === "hono-no-ya" || card.id === "dragon-breath") && op.front.length === 0)
+        return "相手の前衛にユニットがいません";
+    if (card.id === "kaen-hosha" && op.front.length === 0 && !op.back.some((u) => u.hp <= 1))
+        return "相手の前衛にユニットがおらず、後衛にもLP1以下のユニットがいません";
+    const t = spellTargetUids(s, p, card.id);
+    if (t.needsTarget && t.uids.length === 0)
+        return "対象にできるユニットがいません";
+    if (card.id === "shuen" && op.front.length + op.back.length === 0)
+        return "相手にユニットがいません";
+    return null;
+}
+function castSpell(s, p, card, targetUids) {
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    const c = cards_1.CARDS[card.id];
+    const reason = canPlayReason(s, p, card);
+    if (reason)
+        return reason;
+    const t = spellTargetUids(s, p, card.id);
+    if (t.needsTarget) {
+        if (targetUids.length === 0 || targetUids.length > t.multi)
+            return "対象を選んでください";
+        if (new Set(targetUids).size !== targetUids.length)
+            return "対象が重複しています";
+        for (const uid of targetUids)
+            if (!t.uids.includes(uid))
+                return "そのユニットは対象にできません";
+    }
+    const targets = targetUids.map((uid) => findUnit(s, uid)?.unit).filter((u) => !!u);
+    const target = targets[0];
+    const paid = effectiveCost(s, p, card.id);
+    pl.energy -= paid;
+    pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
+    pl.discard.push(card);
+    const targetDesc = targets.length ? targets.map((u) => `「${cardName(u.id)}」`).join("、") : "";
+    log(s, `${pl.name}：呪文「${c.name}」を発動${targetDesc ? ` → ${targetDesc}` : ""}（マナ-${paid}${paid < c.cost ? `・基本${c.cost}から軽減` : ""}）`, "spell");
+    const causes = new Map();
+    const cause = `呪文「${c.name}」`;
+    switch (card.id) {
+        case "hono-no-ya":
+            if (target) {
+                target.hp -= 1;
+                causes.set(target.uid, cause);
+            }
+            drawCards(s, p, 1);
+            log(s, `「${target ? cardName(target.id) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell");
+            break;
+        case "goyoku-na-shukuen": {
+            const drawn = drawCards(s, p, 2);
+            log(s, `${drawn}枚ドローした（手札${pl.hand.length}枚）`, "spell");
+            break;
+        }
+        case "raigeki":
+            if (target) {
+                target.hp -= 3;
+                causes.set(target.uid, cause);
+            }
+            log(s, `「${target ? cardName(target.id) : ""}」に3ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell");
+            break;
+        case "kaen-hosha": {
+            const backVictims = op.back.filter((u) => u.hp <= 1);
+            for (const u of op.front) {
+                u.hp -= 1;
+                causes.set(u.uid, cause);
+            }
+            for (const u of backVictims) {
+                u.hp = 0;
+                causes.set(u.uid, cause);
+            }
+            log(s, `相手の前衛すべてに1ダメージ${backVictims.length ? `／後衛のLP1以下（${backVictims.map((u) => `「${cardName(u.id)}」`).join("、")}）を破壊` : ""}`, "spell");
+            break;
+        }
+        case "dragon-breath":
+            for (const u of op.front) {
+                u.hp -= 3;
+                causes.set(u.uid, cause);
+            }
+            log(s, `相手の前衛すべてに3ダメージ（後衛には当たらない）`, "spell");
+            break;
+        case "soukan-no-kaze": {
+            if (!target)
+                break;
+            const row = op.front.some((u) => u.uid === target.uid) ? "前衛" : "後衛";
+            op.front = op.front.filter((u) => u.uid !== target.uid);
+            op.back = op.back.filter((u) => u.uid !== target.uid);
+            if (target.token) {
+                log(s, `相手の${row}「${cardName(target.id)}」（トークン）を手札に戻そうとしたが、トークンは消滅した`, "spell");
+            }
+            else {
+                op.hand.push({ uid: target.uid, id: target.id });
+                const cost = cards_1.CARDS[target.id]?.cost ?? 0;
+                if (cost >= 6) {
+                    const before = op.energy;
+                    gainEnergy(op, 3);
+                    log(s, `相手の${row}「${cardName(target.id)}」（コスト${cost}）を手札に戻し、補償として${op.name}はマナ+${op.energy - before}（現在${op.energy}）`, "spell");
+                }
+                else {
+                    log(s, `相手の${row}「${cardName(target.id)}」（コスト${cost}）を手札に戻した（5コスト以下のため補償なし）`, "spell");
+                }
+            }
+            break;
+        }
+        case "geigeki-no-gorei":
+            for (const u of targets)
+                u.cantAttackTurn = op.turnCount + 1;
+            op.counterGuaranteed = true;
+            log(s, `${targetDesc}は次の相手ターンにアタックできない（ガードは可能）。迎撃保証：${op.name}の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する`, "spell");
+            break;
+        case "udon": {
+            if (!target)
+                break;
+            const heal = Math.min(2, target.maxHp - target.hp);
+            target.hp += heal;
+            drawCards(s, p, 1);
+            log(s, `「${cardName(target.id)}」を${heal}回復（LP${target.hp}/${target.maxHp}）。1枚ドロー`, "heal");
+            break;
+        }
+        case "koyosei-no-mure":
+            for (let i = 0; i < 4; i++) {
+                pl.front.push({ uid: ++s.uidCounter, id: "koyosei-token", atk: 1, hp: 1, maxHp: 1, attacksUsed: 0, guarded: false, token: true });
+            }
+            log(s, `AP1/LP1の小妖精トークン4体を前衛に出した（奇襲：そのターンからユニットにのみアタックでき、砦・城にはアタックできない。ガードはできない）`, "spell");
+            break;
+        case "shuen": {
+            const victims = op.front.concat(op.back);
+            for (const u of victims) {
+                u.hp = 0;
+                causes.set(u.uid, cause);
+            }
+            const before = pl.energy;
+            gainEnergy(pl, victims.length);
+            log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell");
+            break;
+        }
+        default:
+            log(s, `「${c.name}」の効果は発動しなかった`, "spell");
+    }
+    cleanupDead(s, causes);
+    return null;
+}
+function resolveAttackDamage(s, p, attacker, target, guard) {
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    const causes = new Map();
+    if (guard) {
+        guard.guarded = true;
+        log(s, `${op.name}：「${cardName(guard.id)}」がガードして割り込んだ（本来の対象は無傷）`, "guard");
+        guard.hp -= attacker.atk;
+        attacker.hp -= guard.atk;
+        causes.set(guard.uid, `「${cardName(attacker.id)}」のアタック（ガード）`);
+        causes.set(attacker.uid, `「${cardName(guard.id)}」のガードによるダメージ`);
+        log(s, `「${cardName(guard.id)}」に${attacker.atk}ダメージ（残りLP${Math.max(guard.hp, 0)}）／「${cardName(attacker.id)}」にガードしたユニットから${guard.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "guard");
+        cleanupDead(s, causes);
+        return;
+    }
+    if (target.kind === "unit") {
+        const found = findUnit(s, target.uid);
+        if (!found)
+            return;
+        const u = found.unit;
+        u.hp -= attacker.atk;
+        attacker.hp -= u.atk;
+        causes.set(u.uid, `「${cardName(attacker.id)}」のアタック`);
+        causes.set(attacker.uid, `「${cardName(u.id)}」からのダメージ`);
+        log(s, `「${cardName(u.id)}」に${attacker.atk}ダメージ（残りLP${Math.max(u.hp, 0)}）／「${cardName(attacker.id)}」にアタック対象のユニットから${u.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "attack");
+        cleanupDead(s, causes);
+    }
+    else if (target.kind === "base") {
+        const wasAccelerated = isAccelerated(s);
+        const idx = target.idx;
+        op.bases[idx] = (op.bases[idx] ?? 0) - attacker.atk;
+        log(s, `「${cardName(attacker.id)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct");
+        if ((op.bases[idx] ?? 0) <= 0) {
+            log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id)}」のアタック）`, "struct");
+            if (!wasAccelerated && isAccelerated(s)) {
+                log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります`, "struct");
+            }
+            s.pending = { kind: "bonus", player: p, which: idx + 1 };
+            log(s, `${pl.name}は戦利品を選んでください`, "struct");
+        }
+    }
+    else {
+        op.hq -= attacker.atk;
+        log(s, `「${cardName(attacker.id)}」が${op.name}の城に${attacker.atk}ダメージ（残り耐久${Math.max(op.hq, 0)}）`, "struct");
+        if (op.hq <= 0) {
+            s.phase = "over";
+            s.winner = p;
+            s.winReason = "castle";
+            s.pending = null;
+            log(s, `${op.name}の城が破壊された！${pl.name}の勝利！`, "struct");
+        }
+    }
+}
+function beginCounter(s) {
+    const p = s.current;
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    const guaranteed = pl.counterGuaranteed;
+    pl.counterGuaranteed = false;
+    if (pl.baseDeclared === 0 && !guaranteed) {
+        nextTurn(s);
+        return;
+    }
+    const dmg = pl.baseDeclared >= 3 ? 3 : 1;
+    const sourceIdx = dmg === 3 ? 2 : (pl.counterSourceIdx ?? (op.bases[0] > 0 ? 0 : 1));
+    const sourceName = sourceIdx === 2 ? "城" : `砦${sourceIdx + 1}`;
+    if (pl.front.length === 0) {
+        log(s, `迎撃：アタック側の前衛がいないため発生しない`, "counter");
+        nextTurn(s);
+        return;
+    }
+    log(s, `${op.name}の${sourceName}から迎撃が発生（${dmg}ダメージ）${guaranteed && pl.baseDeclared === 0 ? "（迎撃保証）" : ""}。対象を選んでください`, "counter");
+    s.pending = { kind: "counterTarget", chooser: 1 - p, dmg, sourceIdx };
+}
+function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
+    const sourceName = sourceIdx === 2 ? "城" : `砦${sourceIdx + 1}`;
+    victim.hp -= dmg;
+    log(s, `「${cardName(victim.id)}」に${sourceName}の迎撃${dmg}ダメージ（残りLP${Math.max(victim.hp, 0)}）`, "counter");
+    const causes = new Map();
+    causes.set(victim.uid, `${sourceName}の迎撃${guarded ? "（ガード）" : ""}`);
+    cleanupDead(s, causes);
+    s.pending = null;
+    if (s.phase !== "over")
+        nextTurn(s);
+}
+/** アクションを適用する。成功なら null、失敗なら理由文字列（状態は変更しない想定で検証を先に行う） */
+function applyAction(s, p, action, rng = Math.random) {
+    if (s.phase === "over")
+        return "バトルは終了しています";
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    if (action.type === "forfeit") {
+        s.phase = "over";
+        s.winner = 1 - p;
+        s.winReason = "forfeit";
+        s.pending = null;
+        log(s, `${pl.name}が投了した。${op.name}の勝利！`, "struct");
+        return null;
+    }
+    if (s.phase === "mulligan") {
+        if (action.type !== "mulligan")
+            return "マリガンを先に済ませてください";
+        if (pl.mulliganDone)
+            return "マリガンは済んでいます";
+        const returned = pl.hand.filter((c) => action.uids.includes(c.uid));
+        if (returned.length !== action.uids.length)
+            return "手札にないカードが選ばれています";
+        pl.hand = pl.hand.filter((c) => !action.uids.includes(c.uid));
+        drawCards(s, p, returned.length);
+        pl.deck = shuffle(pl.deck.concat(returned), rng);
+        pl.mulliganDone = true;
+        log(s, returned.length ? `${pl.name}：マリガンで${returned.length}枚引き直した` : `${pl.name}：手札を引き直さなかった`);
+        if (s.players[0].mulliganDone && s.players[1].mulliganDone && s.phase !== "over") {
+            s.phase = "main";
+            startTurn(s, s.firstPlayer);
+        }
+        return null;
+    }
+    // pending の解決
+    if (s.pending) {
+        const pend = s.pending;
+        if (pend.kind === "guard") {
+            if (action.type !== "guard" || p !== pend.defender)
+                return "相手のガード判断を待っています";
+            const attacker = findUnit(s, pend.attackerUid)?.unit;
+            if (!attacker) {
+                s.pending = null;
+                return null;
+            }
+            let guard = null;
+            if (action.uid !== null) {
+                guard = eligibleGuards(s, p, pend.target.kind === "unit" ? pend.target.uid : null)
+                    .find((u) => u.uid === action.uid) ?? null;
+                if (!guard)
+                    return "そのユニットではガードできません";
+            }
+            else {
+                log(s, `${pl.name}：ガードしなかった`, "guard");
+            }
+            s.pending = null;
+            resolveAttackDamage(s, 1 - p, attacker, pend.target, guard);
+            return null;
+        }
+        if (pend.kind === "bonus") {
+            if (action.type !== "bonus" || p !== pend.player)
+                return "戦利品の選択を待っています";
+            const valid = pend.which === 1 ? ["e1", "d1"] : ["e2", "d2", "e1d1"];
+            if (!valid.includes(action.choice))
+                return "戦利品の選択肢が不正です";
+            s.pending = null;
+            let text = "";
+            if (action.choice === "e1") {
+                gainEnergy(pl, 1);
+                text = `マナ+1（現在${pl.energy}）`;
+            }
+            else if (action.choice === "d1") {
+                drawCards(s, p, 1);
+                text = "1枚ドロー";
+            }
+            else if (action.choice === "e2") {
+                gainEnergy(pl, 2);
+                text = `マナ+2（現在${pl.energy}）`;
+            }
+            else if (action.choice === "d2") {
+                drawCards(s, p, 2);
+                text = "2枚ドロー";
+            }
+            else {
+                gainEnergy(pl, 1);
+                drawCards(s, p, 1);
+                text = `マナ+1と1枚ドロー（現在マナ${pl.energy}）`;
+            }
+            log(s, `${pl.name}：砦${pend.which}の戦利品で${text}`, "struct");
+            return null;
+        }
+        if (pend.kind === "counterTarget") {
+            if (action.type !== "counterTarget" || p !== pend.chooser)
+                return "迎撃の対象選択を待っています";
+            const attackerSide = 1 - p;
+            const target = s.players[attackerSide].front.find((u) => u.uid === action.uid);
+            if (!target)
+                return "迎撃の対象はアタック側の前衛から選んでください";
+            const sourceName = pend.sourceIdx === 2 ? "城" : `砦${pend.sourceIdx + 1}`;
+            log(s, `${pl.name}：${sourceName}の迎撃で「${cardName(target.id)}」を狙う（${pend.dmg}ダメージ）`, "counter");
+            if (eligibleGuards(s, attackerSide, target.uid).length > 0) {
+                s.pending = { kind: "counterGuard", player: attackerSide, targetUid: target.uid, dmg: pend.dmg, sourceIdx: pend.sourceIdx };
+            }
+            else {
+                applyCounterDamage(s, target, pend.dmg, pend.sourceIdx, false);
+            }
+            return null;
+        }
+        if (pend.kind === "counterGuard") {
+            if (action.type !== "guard" || p !== pend.player)
+                return "迎撃のガード判断を待っています";
+            const target = findUnit(s, pend.targetUid)?.unit;
+            if (!target) {
+                s.pending = null;
+                nextTurn(s);
+                return null;
+            }
+            let guard = null;
+            if (action.uid !== null) {
+                guard = eligibleGuards(s, p, pend.targetUid).find((u) => u.uid === action.uid) ?? null;
+                if (!guard)
+                    return "そのユニットではガードできません";
+                guard.guarded = true;
+                log(s, `${pl.name}：「${cardName(guard.id)}」が迎撃をガードした（本来の対象「${cardName(target.id)}」は無傷）`, "guard");
+            }
+            else {
+                log(s, `${pl.name}：迎撃をガードしなかった`, "guard");
+            }
+            applyCounterDamage(s, guard ?? target, pend.dmg, pend.sourceIdx, !!guard);
+            return null;
+        }
+    }
+    if (p !== s.current)
+        return "相手のターンです";
+    switch (action.type) {
+        case "summon": {
+            const card = pl.hand.find((c) => c.uid === action.uid);
+            if (!card)
+                return "手札にそのカードがありません";
+            const c = cards_1.CARDS[card.id];
+            if (!c || c.type !== "unit")
+                return "ユニットではありません";
+            const reason = canPlayReason(s, p, card);
+            if (reason)
+                return reason;
+            pl.energy -= c.cost;
+            pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
+            pl.back.push({
+                uid: card.uid, id: card.id, atk: c.atk ?? 0, hp: c.hp ?? 1, maxHp: c.hp ?? 1,
+                attacksUsed: 0, guarded: false,
+            });
+            log(s, `${pl.name}：「${c.name}」を後衛に召喚（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon");
+            return null;
+        }
+        case "cast": {
+            const card = pl.hand.find((c) => c.uid === action.uid);
+            if (!card)
+                return "手札にそのカードがありません";
+            if (cards_1.CARDS[card.id]?.type !== "spell")
+                return "呪文ではありません";
+            return castSpell(s, p, card, action.targets);
+        }
+        case "convert": {
+            const card = pl.hand.find((c) => c.uid === action.uid);
+            if (!card)
+                return "手札にそのカードがありません";
+            if (pl.converted)
+                return "錬成は1ターンに1回までです";
+            if (pl.attackStarted)
+                return "アタックフェイズ中は錬成できません";
+            if (s.firstPlayer === p && pl.turnCount === 1)
+                return "先攻1ターン目は錬成できません";
+            pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
+            pl.discard.push(card);
+            pl.converted = true;
+            gainEnergy(pl, 1);
+            log(s, `${pl.name}：「${cardName(card.id)}」を錬成してマナ+1（現在${pl.energy}）`);
+            return null;
+        }
+        case "attack": {
+            const attacker = pl.front.find((u) => u.uid === action.uid);
+            if (!attacker)
+                return "前衛のユニットを選んでください";
+            if (attacker.atk <= 0)
+                return "AP0のユニットはアタックできません";
+            if (attacker.attacksUsed >= maxAttacks(attacker))
+                return "このユニットはアタック済みです";
+            if (cantAttackActive(s, attacker, p))
+                return "迎撃の号令により、このターンはアタックできません";
+            const target = action.target;
+            if (attacker.token && target.kind !== "unit")
+                return "トークンは砦・城をアタックできません";
+            if (target.kind === "unit") {
+                if (!op.front.some((u) => u.uid === target.uid))
+                    return "アタック対象は相手の前衛のユニットです";
+            }
+            else if (target.kind === "base") {
+                if (target.idx !== 0 && target.idx !== 1)
+                    return "砦の指定が不正です";
+                if ((op.bases[target.idx] ?? 0) <= 0)
+                    return "その砦はすでに破壊されています";
+                if (target.idx === 1 && op.bases[0] > 0)
+                    return "砦は手前から順にしかアタックできません";
+            }
+            else {
+                if (!bothBasesDown(op))
+                    return "城は両方の砦を破壊した後でないとアタックできません";
+            }
+            if (!pl.attackStarted)
+                log(s, `―― アタックフェイズ ――（ここからは召喚・錬成はできず、アタックと呪文だけです）`, "turn");
+            pl.attackStarted = true;
+            attacker.attacksUsed++;
+            pl.baseDeclared = Math.max(pl.baseDeclared, 1);
+            if (target.kind === "base" && pl.baseDeclared < 3)
+                pl.counterSourceIdx = target.idx;
+            if (target.kind === "hq") {
+                pl.baseDeclared = 3;
+                pl.counterSourceIdx = 2;
+            }
+            const targetDesc = target.kind === "unit"
+                ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "")}」`
+                : target.kind === "base" ? `砦${target.idx + 1}` : "城";
+            log(s, `${pl.name}：「${cardName(attacker.id)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言`, "attack");
+            const guards = eligibleGuards(s, 1 - p, target.kind === "unit" ? target.uid : null);
+            if (guards.length > 0) {
+                s.pending = { kind: "guard", defender: 1 - p, attackerUid: attacker.uid, target };
+                log(s, `${op.name}はガードするかどうか選んでください`, "guard");
+            }
+            else {
+                resolveAttackDamage(s, p, attacker, target, null);
+            }
+            return null;
+        }
+        case "endTurn": {
+            log(s, `${pl.name}：ターン終了`, "turn");
+            if (pl.baseDeclared > 0 || pl.counterGuaranteed) {
+                log(s, `―― 迎撃フェイズ ――`, "counter");
+            }
+            beginCounter(s);
+            return null;
+        }
+        default:
+            return "今はその操作はできません";
+    }
+}
+function viewFor(s, seat) {
+    const players = s.players.map((pl, i) => {
+        const { deck, hand, ...rest } = pl;
+        return {
+            ...rest,
+            front: pl.front.map((u) => ({ ...u })),
+            back: pl.back.map((u) => ({ ...u })),
+            discard: pl.discard.map((c) => ({ ...c })),
+            bases: [...pl.bases],
+            hand: i === seat ? hand.map((c) => ({ ...c })) : [],
+            handCount: hand.length,
+            deckCount: deck.length,
+        };
+    });
+    return { ...s, players, log: s.log.slice(), pending: s.pending ? { ...s.pending } : null };
+}
