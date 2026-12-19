@@ -205,16 +205,15 @@ exports.CARDS = {
         "atk": 5,
         "hp": 3
     },
-    "koduck": {
-        "name": "コダック",
+    "kawabe-no-tatemochi": {
+        "name": "川辺の盾持ち",
         "type": "unit",
         "cost": 3,
         "atk": 1,
-        "hp": 3,
-        "effect": "「頭が、いたい……」"
+        "hp": 3
     },
-    "yadon": {
-        "name": "ヤドン",
+    "nonbiri-hitsujikai": {
+        "name": "のんびり羊飼い",
         "type": "unit",
         "cost": 2,
         "atk": 1,
@@ -404,7 +403,7 @@ exports.CARDS = {
         "effect": "相手の前衛・後衛を問わず、すべてのユニットを破壊する。破壊したユニット1体につき、自分のマナを1回復する（上限10）"
     }
 };
-exports.NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "koduck", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
+exports.NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "kawabe-no-tatemochi", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
 exports.DECK_RECIPES = {
     "aggro": {
         "hoshikuzu-miko": 3,
@@ -438,7 +437,7 @@ exports.DECK_RECIPES = {
         "hono-no-ya": 2,
         "udon": 1,
         "soukan-no-kaze": 2,
-        "koduck": 2,
+        "kawabe-no-tatemochi": 2,
         "kogen-yagyu": 1,
         "kaen-hosha": 2,
         "sokenshi": 1,
@@ -462,7 +461,7 @@ exports.DECK_RECIPES = {
         "soukan-no-kaze": 2,
         "sekiheki-golem": 2,
         "tate-minarai": 2,
-        "koduck": 2,
+        "kawabe-no-tatemochi": 2,
         "kaen-hosha": 1,
         "jomon-shugozo": 2,
         "otaate-kishi": 2,
@@ -489,7 +488,7 @@ exports.DECK_RECIPES = {
         "udon": 3,
         "sekiheki-golem": 3,
         "tate-minarai": 2,
-        "koduck": 2,
+        "kawabe-no-tatemochi": 2,
         "jomon-shugozo": 2,
         "otaate-kishi": 2,
         "raigeki": 1,
@@ -512,7 +511,7 @@ exports.DECK_RECIPES = {
     },
     "rampcontrol": {
         "mori-shugohei": 3,
-        "koduck": 3,
+        "kawabe-no-tatemochi": 3,
         "kaen-hosha": 2,
         "iyashi-miko": 3,
         "tate-minarai": 1,
@@ -552,13 +551,13 @@ exports.DECK_RECIPES = {
     "mofumofu": {
         "yume-no-koju": 3,
         "mori-koyosei": 1,
-        "yadon": 3,
+        "nonbiri-hitsujikai": 3,
         "yami-mofu": 3,
         "mori-shugohei": 2,
         "udon": 3,
         "hono-no-ya": 1,
         "soukan-no-kaze": 1,
-        "koduck": 3,
+        "kawabe-no-tatemochi": 3,
         "mofumofu": 3,
         "nuigurumi": 3,
         "minarai-kenshi": 1,
@@ -638,7 +637,7 @@ exports.DECK_TYPES = [
         "id": "mofumofu",
         "label": "もふもふデッキ",
         "desc": "可愛さ優先・うどん3枚",
-        "note": "コダック・ヤドン・もふもふ系が中心の可愛さ優先デッキ。「うどん」で回復とドローをしながら中盤を制する、中速の戦い方が得意です。"
+        "note": "のんびり羊飼い・川辺の盾持ち・もふもふ系が中心の可愛さ優先デッキ。「うどん」で回復とドローをしながら中盤を制する、中速の戦い方が得意です。"
     },
     {
         "id": "gachimuchi",
