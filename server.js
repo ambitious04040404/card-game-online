@@ -234,8 +234,14 @@ const actions = {
     const deck = resolveDeck(args.deck);
     if (deck.error) return emptyResult(deck.error);
     const now = Date.now();
+    const hostTokenHash = hashToken(args.token);
     for (const [code, room] of rooms) {
       if (now - room.updatedAt > ROOM_TTL_MS) rooms.delete(code);
+    }
+    // 同じホストの参加待ちルームは無効化する。古いコードに相手が入ると
+    // ホストの画面（新しいコードを監視中）に相手が現れず、対戦が始まらないため。
+    for (const [code, room] of rooms) {
+      if (room.hostTokenHash === hostTokenHash && room.status === "waiting") rooms.delete(code);
     }
     for (let attempt = 0; attempt < 16; attempt++) {
       const code = newCode();
