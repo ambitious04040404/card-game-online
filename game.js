@@ -6,6 +6,10 @@ exports.cardName = cardName;
 exports.spellEffectId = spellEffectId;
 exports.bothBasesDown = bothBasesDown;
 exports.isAccelerated = isAccelerated;
+exports.isFinalShowdown = isFinalShowdown;
+exports.battleStateKind = battleStateKind;
+exports.battleStateLabel = battleStateLabel;
+exports.castleAttackDamage = castleAttackDamage;
 exports.energyIncome = energyIncome;
 exports.effectiveCost = effectiveCost;
 exports.findUnit = findUnit;
@@ -41,8 +45,31 @@ function spellEffectId(s, id) {
     return defOf(s, id)?.spellEffectId ?? id;
 }
 function bothBasesDown(pl) { return pl.bases[0] <= 0 && pl.bases[1] <= 0; }
+/** 決戦状態：どちらか一方でも両砦が破壊されている（両者ともマナ収入+4） */
 function isAccelerated(s) {
     return bothBasesDown(s.players[0]) || bothBasesDown(s.players[1]);
+}
+/** 最終決戦状態：両者とも両砦が破壊されている（城へのアタックダメージ+1） */
+function isFinalShowdown(s) {
+    return bothBasesDown(s.players[0]) && bothBasesDown(s.players[1]);
+}
+function battleStateKind(s) {
+    if (isFinalShowdown(s))
+        return "final";
+    if (isAccelerated(s))
+        return "decisive";
+    return "normal";
+}
+function battleStateLabel(s) {
+    const kind = battleStateKind(s);
+    return kind === "final" ? "最終決戦状態" : kind === "decisive" ? "決戦状態" : "通常状態";
+}
+/**
+ * 城へアタックが通った時のダメージ。最終決戦状態の間だけAP+1。
+ * ガードされた場合はこの+1はガードユニットへ乗らず、通常のAP分だけになる。
+ */
+function castleAttackDamage(s, attacker) {
+    return attacker.atk + (isFinalShowdown(s) ? 1 : 0);
 }
 function energyIncome(s) { return isAccelerated(s) ? 4 : 2; }
 function effectiveCost(s, p, cardId) {
@@ -240,7 +267,7 @@ function startTurn(s, p) {
         drawCards(s, p, 1);
     if (s.phase === "over")
         return;
-    log(s, `${pl.name}のターン（${pl.turnCount}ターン目）― 進軍フェイズ（マナ収入+${gain}${gain === 4 ? "・決戦状態" : ""} → ${pl.energy}${isFirstTurn ? "／先攻1ターン目はドローなし" : "／1枚ドロー"}）→ メインフェイズ`, "turn");
+    log(s, `${pl.name}のターン（${pl.turnCount}ターン目）― 進軍フェイズ（マナ収入+${gain}${gain === 4 ? `・${battleStateLabel(s)}` : ""} → ${pl.energy}${isFirstTurn ? "／先攻1ターン目はドローなし" : "／1枚ドロー"}）→ メインフェイズ`, "turn");
 }
 function nextTurn(s) {
     const next = 1 - s.current;
@@ -433,7 +460,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     const causes = new Map();
     if (guard) {
         guard.guarded = true;
-        log(s, `${op.name}：「${cardName(guard.id, s)}」がガードして割り込んだ（本来の対象は無傷）`, "guard");
+        log(s, `${op.name}：「${cardName(guard.id, s)}」がガードして割り込んだ（本来の対象は無傷${target.kind === "hq" && isFinalShowdown(s) ? "。最終決戦状態の城ダメージ+1はガードしたユニットには乗りません" : ""}）`, "guard");
         guard.hp -= attacker.atk;
         attacker.hp -= guard.atk;
         causes.set(guard.uid, `「${cardName(attacker.id, s)}」のアタック（ガード）`);
@@ -456,12 +483,16 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     }
     else if (target.kind === "base") {
         const wasAccelerated = isAccelerated(s);
+        const wasFinalShowdown = isFinalShowdown(s);
         const idx = target.idx;
         op.bases[idx] = (op.bases[idx] ?? 0) - attacker.atk;
         log(s, `「${cardName(attacker.id, s)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct");
         if ((op.bases[idx] ?? 0) <= 0) {
             log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id, s)}」のアタック）`, "struct");
-            if (!wasAccelerated && isAccelerated(s)) {
+            if (!wasFinalShowdown && isFinalShowdown(s)) {
+                log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。マナ収入は決戦状態のまま両者+4です`, "struct");
+            }
+            else if (!wasAccelerated && isAccelerated(s)) {
                 log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
             }
             s.pending = { kind: "bonus", player: p, which: idx + 1 };
@@ -469,8 +500,10 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         }
     }
     else {
-        op.hq -= attacker.atk;
-        log(s, `「${cardName(attacker.id, s)}」が${op.name}の城に${attacker.atk}ダメージ（残り耐久${Math.max(op.hq, 0)}）`, "struct");
+        const finalShowdown = isFinalShowdown(s);
+        const dmg = castleAttackDamage(s, attacker);
+        op.hq -= dmg;
+        log(s, `「${cardName(attacker.id, s)}」が${op.name}の城に${dmg}ダメージ（残り耐久${Math.max(op.hq, 0)}）${finalShowdown ? `（最終決戦状態のためAP${attacker.atk}+1）` : ""}`, "struct");
         if (op.hq <= 0) {
             s.phase = "over";
             s.winner = p;
@@ -740,7 +773,7 @@ function applyAction(s, p, action, rng = Math.random) {
             const targetDesc = target.kind === "unit"
                 ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "", s)}」`
                 : target.kind === "base" ? `砦${target.idx + 1}` : "城";
-            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言`, "attack");
+            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言${target.kind === "hq" && isFinalShowdown(s) ? `（最終決戦状態：通れば城に${castleAttackDamage(s, attacker)}ダメージ。ガードされれば+1は乗りません）` : ""}`, "attack");
             const guards = eligibleGuards(s, 1 - p, target.kind === "unit" ? target.uid : null);
             if (guards.length > 0) {
                 s.pending = { kind: "guard", defender: 1 - p, attackerUid: attacker.uid, target };
