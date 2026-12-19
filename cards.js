@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.CARDS = void 0;
+exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.CARDS = void 0;
 exports.CARDS = {
     "mori-koyosei": {
         "name": "森の小妖精",
@@ -402,6 +402,69 @@ exports.CARDS = {
         "cost": 9,
         "effect": "相手の前衛・後衛を問わず、すべてのユニットを破壊する。破壊したユニット1体につき、自分のマナを1回復する（上限10）"
     }
+};
+/* フレーバーテキスト（全カード分。カード詳細の効果欄の下に表示する。
+   テストプレイ版から移植。ヤドン／コダックの差し替え先（のんびり羊飼い／
+   川辺の盾持ち）には新しい文を付けた。カスタムカードは flavor を使う） */
+exports.FLAVOR_TEXTS = {
+    "mori-koyosei": "森の入口で迷子を見つけると、笑って道を教えてくれる。小さな案内人。",
+    "mori-shugohei": "森の境に立つ見張り。鳥のさえずりの変化で、敵の近づく気配を知る。",
+    "naegi-seirei": "まだ小さな苗木。けれど根は深く、どんな風にも倒れない。",
+    "totsugekihei": "合図を待たずに駆け出すのが仕事。帰り道は、いつも後で考える。",
+    "sekiheki-golem": "城壁の石を積み上げて造られた守り手。眠ることも、退くこともない。",
+    "tate-minarai": "盾の持ち方を毎日百回。師匠の「まだまだ」が、何よりの勲章だ。",
+    "minarai-kenshi": "剣の型はまだ未熟でも、城を守る気持ちだけは誰にも負けない。",
+    "ono-senshi": "大きな斧を振るうたび、兜の中で笑い声が響く。",
+    "jomon-shugozo": "何百年も門を見守ってきた石像。通る者は、皆一度頭を下げる。",
+    "otaate-kishi": "その盾の後ろは、城の中でいちばん安全な場所だと言われている。",
+    "shugo-kishi": "守るべきものがある限り、騎士の剣は折れない。",
+    "sokenshi": "二本の剣が描く弧は、まるで踊りのようだ。",
+    "kyosenshi": "傷を負うほど笑う。味方でさえ、少し距離を置いて見守る。",
+    "kekkai-kyoseki": "古い文字が刻まれた巨石。近づく者は、なぜか足を止めてしまう。",
+    "teppeki": "祈りと鉄で身を固めた騎士。その背中を越えた敵は、まだいない。",
+    "treant": "森の長老。ゆっくり歩くが、一歩がとても大きい。",
+    "jujin-senshi": "獣の耳は遠くの足音を聞き分け、人の心は仲間を思う。",
+    "hono-majutsushi": "火の扱いは一流だが、料理だけは毎回焦がしてしまう。",
+    "yosai-golem": "歩く要塞。その足跡は、そのまま新しい道になる。",
+    "hakugin": "白銀の鱗は月の光を集める。城の上を回る姿は、平和の印。",
+    "daichi-kyojin": "大地の鼓動を聞いて育った巨人。怒ることは滅多にない。",
+    "ogon": "黄金の鎧は飾りではない。最前線で皆を率いるための目印だ。",
+    "kaminari-madoushi": "嵐の夜にだけ、彼の杖は青白く光る。",
+    "sekaiju": "世界樹の根元で眠る守護者。その寝息が、森に春を運ぶ。",
+    "kodai-kame": "甲羅の模様は、千年前の星空そのままだと言われている。",
+    "sangaku": "山の王の声は谷に響き渡り、雪崩さえ道を譲る。",
+    "seiryu": "聖なる竜が翼を広げると、戦場にも静かな風が吹く。",
+    "eiyu-o": "王冠より先に剣を取った王。その背中を、兵たちは信じている。",
+    "enryu": "炎竜の吐息は岩をも溶かす。近づくなら、覚悟を決めてから。",
+    "kawabe-no-tatemochi": "川辺に立つ盾持ち。渡し船が通るまで、誰もここを越えられない。",
+    "nonbiri-hitsujikai": "羊たちとのんびり歩く羊飼い。気づいたら戦場の真ん中にいたが、誰もどかせない。",
+    "mofumofu": "もふもふの毛並みは、触ると幸せになれると評判。",
+    "yume-no-koju": "夢の中で出会った子獣。目覚めても、そばにいてくれた。",
+    "yami-mofu": "暗闇でもふもふしている。怖いのか可愛いのか、意見が分かれる。",
+    "sora-kojudan": "空を駆ける子獣たち。雲の上では、誰も彼らに追いつけない。",
+    "nuigurumi": "誰かが大切にしていたぬいぐるみ。今も誰かを守りたくて、立ち上がる。",
+    "hoshikuzu-miko": "星屑を集めて占う巫女。今日の運勢は、たぶん大吉。",
+    "kage-okami": "影から影へ。気づいた時には、もう後ろにいる。",
+    "jomon-eihei": "門番の仕事は退屈だが、城の朝は彼の一声から始まる。",
+    "kogen-yagyu": "高原を駆ける野牛の群れ。地響きだけで、敵は身構える。",
+    "iyashi-miko": "巫女の淹れるお茶と穏やかな声が、兵たちの疲れをほぐす。",
+    "ryu-kihei": "竜と心を通わせた騎兵。空からの眺めは、誰にも譲らない。",
+    "kodai-kyoryu": "古代から生きる巨竜。その瞳は、幾つもの城の興亡を見てきた。",
+    "rengoku-daikenshi": "大剣を振るうたび、火花が舞う。煉獄の名は伊達ではない。",
+    "seiso-ryukishicho": "星の巡りと共に戦ってきた騎士長。竜との絆は、歳月より深い。",
+    "suigyoku-kyozo": "翠玉の巨像は静かに佇む。その瞳が開く時、城は守られる。",
+    "reimei-no-tenshou-kishi": "夜明けと共に現れる覇竜。翼の音が、新しい一日の始まりを告げる。",
+    "koyosei-token": "小さな羽で飛び回る妖精。いたずら好きだが、味方には優しい。",
+    "koyosei-no-mure": "鈴の音と共に、小妖精たちが一斉に飛び出してくる。",
+    "goyoku-na-shukuen": "砦を落とした夜の祝宴は、つい食べ過ぎてしまう。",
+    "hono-no-ya": "火矢が夜空を裂く。その一筋が、合図になる。",
+    "udon": "温かいうどん一杯で、疲れた兵もほっと一息。",
+    "soukan-no-kaze": "優しい風が、戦場の喧騒を遠くへ運んでいく。",
+    "reito-ice": "冷たくて甘い誘惑。食べ過ぎると頭がキーンとする。",
+    "kaen-hosha": "炎の壁が迫る。退くなら、今のうちだ。",
+    "raigeki": "雷鳴と共に、空から一筋の光が落ちる。",
+    "dragon-breath": "竜の吐息の前では、どんな陣形も意味をなさない。",
+    "shuen": "終焉の光が戦場を包む。静寂だけが、後に残る。",
 };
 exports.NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "kawabe-no-tatemochi", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
 exports.DECK_RECIPES = {

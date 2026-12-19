@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DECK_TYPES = exports.NORMAL_DECK = exports.DECK_RECIPES = exports.CARDS = void 0;
+exports.DECK_TYPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.DECK_RECIPES = exports.CARDS = void 0;
 exports.defOf = defOf;
 exports.cardName = cardName;
 exports.spellEffectId = spellEffectId;
@@ -26,6 +26,7 @@ exports.viewFor = viewFor;
 const cards_1 = require("./cards");
 Object.defineProperty(exports, "CARDS", { enumerable: true, get: function () { return cards_1.CARDS; } });
 Object.defineProperty(exports, "DECK_RECIPES", { enumerable: true, get: function () { return cards_1.DECK_RECIPES; } });
+Object.defineProperty(exports, "FLAVOR_TEXTS", { enumerable: true, get: function () { return cards_1.FLAVOR_TEXTS; } });
 Object.defineProperty(exports, "NORMAL_DECK", { enumerable: true, get: function () { return cards_1.NORMAL_DECK; } });
 var cards_2 = require("./cards");
 Object.defineProperty(exports, "DECK_TYPES", { enumerable: true, get: function () { return cards_2.DECK_TYPES; } });
