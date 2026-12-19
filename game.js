@@ -103,6 +103,7 @@ function log(s, text, kind = "system") {
     s.log.push({ text, kind });
     if (s.log.length > 300)
         s.log.splice(0, s.log.length - 300);
+    s.logSeq = (s.logSeq ?? s.log.length - 1) + 1;
     s.lastEvent = text;
 }
 function gainEnergy(pl, n) { pl.energy = Math.min(10, pl.energy + n); }
@@ -147,7 +148,7 @@ function newPlayer(name, deckType, deckLabel) {
         name, deckType, deckLabel, deck: [], hand: [], front: [], back: [], discard: [],
         energy: 1, bases: [3, 3], hq: 10, turnCount: 0, converted: false,
         attackStarted: false, baseDeclared: 0, counterSourceIdx: null,
-        counterGuaranteed: false, mulliganDone: false,
+        counterGuaranteed: false, mulliganDone: false, counterBoosted: false,
     };
 }
 function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, customCards) {
@@ -155,7 +156,7 @@ function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, cu
         players: [newPlayer(names[0], deckTypes[0], deckLabels[0]), newPlayer(names[1], deckTypes[1], deckLabels[1])],
         firstPlayer: rng() < 0.5 ? 0 : 1, current: 0, turnNumber: 1,
         phase: "mulligan", pending: null, winner: null, winReason: null,
-        log: [], uidCounter: 0, lastEvent: "",
+        log: [], uidCounter: 0, lastEvent: "", logSeq: 0,
         customCards: customCards?.length
             ? Object.fromEntries(customCards.map((c) => [c.id, c]))
             : undefined,
@@ -215,6 +216,9 @@ function startTurn(s, p) {
     pl.attackStarted = false;
     pl.baseDeclared = 0;
     pl.counterSourceIdx = null;
+    // 決戦状態の迎撃3は、相手の砦2つがターン開始時点で壊れている場合のみ。
+    // このターン中に砦を壊した場合は迎撃1のままで、次のターンから3になる。
+    pl.counterBoosted = bothBasesDown(s.players[1 - p]);
     if (pl.back.length) {
         log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id, s)}」`).join("、")}）が前衛へ移動した`, "turn");
         pl.front = pl.front.concat(pl.back);
@@ -394,7 +398,7 @@ function castSpell(s, p, card, targetUids) {
             for (const u of targets) {
                 const heal = Math.min(each, u.maxHp - u.hp);
                 u.hp += heal;
-                parts.push(`「${cardName(u.id, s)}」を${heal}回復（LP${u.hp}/${u.maxHp}）`);
+                parts.push(`「${cardName(u.id, s)}」を${heal}回復（LP${u.hp}）`);
             }
             drawCards(s, p, 1);
             log(s, `${parts.join("／")}。1枚ドロー`, "heal");
@@ -458,7 +462,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         if ((op.bases[idx] ?? 0) <= 0) {
             log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id, s)}」のアタック）`, "struct");
             if (!wasAccelerated && isAccelerated(s)) {
-                log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります`, "struct");
+                log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
             }
             s.pending = { kind: "bonus", player: p, which: idx + 1 };
             log(s, `${pl.name}は戦利品を選んでください`, "struct");
@@ -486,7 +490,10 @@ function beginCounter(s) {
         nextTurn(s);
         return;
     }
-    const dmg = pl.baseDeclared >= 3 ? 3 : 1;
+    // 迎撃3になるのは、城へのアタック宣言があったターンか、
+    // 決戦状態で迎えるターン（ターン開始時点で守る側の砦2つが破壊済み）。
+    // ユニットへのアタックだけのターンでも3になる。
+    const dmg = pl.baseDeclared >= 3 || pl.counterBoosted ? 3 : 1;
     const sourceIdx = dmg === 3 ? 2 : (pl.counterSourceIdx ?? (op.bases[0] > 0 ? 0 : 1));
     const sourceName = sourceIdx === 2 ? "城" : `砦${sourceIdx + 1}`;
     if (pl.front.length === 0) {
@@ -770,5 +777,9 @@ function viewFor(s, seat) {
             deckCount: deck.length,
         };
     });
-    return { ...s, players, log: s.log.slice(), pending: s.pending ? { ...s.pending } : null };
+    return {
+        ...s, players, log: s.log.slice(),
+        logSeq: s.logSeq ?? s.log.length,
+        pending: s.pending ? { ...s.pending } : null,
+    };
 }
