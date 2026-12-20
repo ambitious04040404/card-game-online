@@ -568,27 +568,6 @@ exports.DECK_RECIPES = {
         "shuen": 3,
         "soukan-no-kaze": 1,
     },
-    "rampcontrol": {
-        "mori-shugohei": 3,
-        "kawabe-no-tatemochi": 3,
-        "kaen-hosha": 2,
-        "iyashi-miko": 3,
-        "tate-minarai": 1,
-        "otaate-kishi": 2,
-        "raigeki": 3,
-        "dragon-breath": 3,
-        "treant": 1,
-        "kekkai-kyoseki": 1,
-        "teppeki": 2,
-        "daichi-kyojin": 1,
-        "hakugin": 2,
-        "sangaku": 1,
-        "seiryu": 3,
-        "eiyu-o": 1,
-        "kodai-kyoryu": 3,
-        "shuen": 3,
-        "sekiheki-golem": 2,
-    },
     "strongest": {
         "hoshikuzu-miko": 3,
         "mori-koyosei": 3,
@@ -652,25 +631,6 @@ exports.DECK_RECIPES = {
         "seiryu": 1,
         "kodai-kyoryu": 1
     },
-    "gachimuchi": {
-        "mori-shugohei": 3,
-        "hono-no-ya": 2,
-        "tate-minarai": 3,
-        "kaen-hosha": 2,
-        "otaate-kishi": 3,
-        "shugo-kishi": 3,
-        "teppeki": 3,
-        "treant": 3,
-        "jujin-senshi": 3,
-        "dragon-breath": 1,
-        "daichi-kyojin": 3,
-        "ogon": 3,
-        "kaminari-madoushi": 1,
-        "seiryu": 2,
-        "eiyu-o": 2,
-        "kodai-kyoryu": 2,
-        "shuen": 1
-    }
 };
 exports.DECK_TYPES = [
     {
@@ -704,33 +664,21 @@ exports.DECK_TYPES = [
         "note": "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「うどん」で回復とドローをしながら、終盤の圧倒的な盤面を目指します。"
     },
     {
-        "id": "rampcontrol",
-        "label": "ランプコントロール",
-        "desc": "全体破壊と大型で受け切る",
-        "note": "壁と、相手のユニットすべてを破壊する呪文で受け切り、大型ユニットで締める自作デッキ。「火炎放射」「雷撃」「ドラゴンブレス」「終焉の光」を厚く入れています。"
-    },
-    {
         "id": "strongest",
-        "label": "最強デッキ",
+        "label": "ミドルアグロ",
         "desc": "アグロ改・小妖精の群れ2枚",
-        "note": "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りの最強デッキ。「小妖精の群れ」の頭数と「火炎放射」で相手の前衛を押し切ります。"
+        "note": "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「火炎放射」で相手の前衛を押し切ります。"
     },
     {
         "id": "second-strongest",
-        "label": "第二の最強デッキ",
-        "desc": "中速テンポ・呪文厚め",
-        "note": "アグロでも受けでもない中速テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と連撃の「黎明の覇竜」で締めます。受け側のデッキに強いのが特長です。"
+        "label": "呪文テンポ",
+        "desc": "呪文厚めのテンポ型",
+        "note": "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と連撃の「黎明の覇竜」で締めます。受け側のデッキに強いのが特長です。"
     },
     {
         "id": "mofumofu",
         "label": "もふもふデッキ",
         "desc": "可愛さ優先・うどん3枚",
         "note": "のんびり羊飼い・川辺の盾持ち・もふもふ系が中心の可愛さ優先デッキ。「うどん」で回復とドローをしながら中盤を制する、中速の戦い方が得意です。"
-    },
-    {
-        "id": "gachimuchi",
-        "label": "ガチムチデッキ",
-        "desc": "体力の高いユニットでガード",
-        "note": "LP4以上のガチムチなユニットが中心。ガードでしっかり受けながら、大型の圧力で押し切ります。呪文は「炎の矢」「火炎放射」「ドラゴンブレス」「終焉の光」の6枚です。"
     }
 ];
