@@ -126,8 +126,8 @@ function decisionPlayer(s) {
         return null;
     return s.current;
 }
-function log(s, text, kind = "system") {
-    s.log.push({ text, kind });
+function log(s, text, kind = "system", fx) {
+    s.log.push(fx ? { text, kind, fx } : { text, kind });
     if (s.log.length > 300)
         s.log.splice(0, s.log.length - 300);
     s.logSeq = (s.logSeq ?? s.log.length - 1) + 1;
@@ -227,7 +227,7 @@ function cleanupDead(s, causes) {
                     if (!u.token)
                         pl.discard.push({ uid: u.uid, id: u.id });
                     const cause = causes.get(u.uid);
-                    log(s, `「${cardName(u.id, s)}」（${pl.name}）は${cause ? `${cause}で` : ""}破壊された${u.token ? "（トークンは消滅）" : ""}`, cause?.startsWith("呪文") ? "spelldeath" : "death");
+                    log(s, `「${cardName(u.id, s)}」（${pl.name}）は${cause ? `${cause}で` : ""}破壊された${u.token ? "（トークンは消滅）" : ""}`, cause?.startsWith("呪文") ? "spelldeath" : "death", { toUids: [u.uid], cardId: u.id });
                     return false;
                 }
                 return true;
@@ -247,7 +247,7 @@ function startTurn(s, p) {
     // このターン中に砦を壊した場合は迎撃1のままで、次のターンから3になる。
     pl.counterBoosted = bothBasesDown(s.players[1 - p]);
     if (pl.back.length) {
-        log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id, s)}」`).join("、")}）が前衛へ移動した`, "turn");
+        log(s, `${pl.name}：進軍――後衛のユニット（${pl.back.map((u) => `「${cardName(u.id, s)}」`).join("、")}）が前衛へ移動した`, "turn", { toUids: pl.back.map((u) => u.uid) });
         pl.front = pl.front.concat(pl.back);
         pl.back = [];
     }
@@ -343,7 +343,7 @@ function castSpell(s, p, card, targetUids) {
     pl.hand = pl.hand.filter((x) => x.uid !== card.uid);
     pl.discard.push(card);
     const targetDesc = targets.length ? targets.map((u) => `「${cardName(u.id, s)}」`).join("、") : "";
-    log(s, `${pl.name}：呪文「${c.name}」を発動${targetDesc ? ` → ${targetDesc}` : ""}（マナ-${paid}${paid < c.cost ? `・基本${c.cost}から軽減` : ""}）`, "spell");
+    log(s, `${pl.name}：呪文「${c.name}」を発動${targetDesc ? ` → ${targetDesc}` : ""}（マナ-${paid}${paid < c.cost ? `・基本${c.cost}から軽減` : ""}）`, "spell", { toUids: targets.map((u) => u.uid), cardId: card.id });
     const causes = new Map();
     const cause = `呪文「${c.name}」`;
     switch (spellEffectId(s, card.id)) {
@@ -353,7 +353,7 @@ function castSpell(s, p, card, targetUids) {
                 causes.set(target.uid, cause);
             }
             drawCards(s, p, 1);
-            log(s, `「${target ? cardName(target.id, s) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell");
+            log(s, `「${target ? cardName(target.id, s) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell", { toUids: target ? [target.uid] : [] });
             break;
         case "goyoku-na-shukuen": {
             const drawn = drawCards(s, p, 2);
@@ -365,7 +365,7 @@ function castSpell(s, p, card, targetUids) {
                 target.hp -= 3;
                 causes.set(target.uid, cause);
             }
-            log(s, `「${target ? cardName(target.id, s) : ""}」に3ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell");
+            log(s, `「${target ? cardName(target.id, s) : ""}」に3ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell", { toUids: target ? [target.uid] : [] });
             break;
         case "kaen-hosha": {
             const backVictims = op.back.filter((u) => u.hp <= 1);
@@ -377,7 +377,7 @@ function castSpell(s, p, card, targetUids) {
                 u.hp = 0;
                 causes.set(u.uid, cause);
             }
-            log(s, `相手の前衛すべてに1ダメージ${backVictims.length ? `／後衛のLP1以下（${backVictims.map((u) => `「${cardName(u.id, s)}」`).join("、")}）を破壊` : ""}`, "spell");
+            log(s, `相手の前衛すべてに1ダメージ${backVictims.length ? `／後衛のLP1以下（${backVictims.map((u) => `「${cardName(u.id, s)}」`).join("、")}）を破壊` : ""}`, "spell", { toUids: op.front.concat(backVictims).map((u) => u.uid) });
             break;
         }
         case "dragon-breath":
@@ -385,7 +385,7 @@ function castSpell(s, p, card, targetUids) {
                 u.hp -= 3;
                 causes.set(u.uid, cause);
             }
-            log(s, `相手の前衛すべてに3ダメージ（後衛には当たらない）`, "spell");
+            log(s, `相手の前衛すべてに3ダメージ（後衛には当たらない）`, "spell", { toUids: op.front.map((u) => u.uid) });
             break;
         case "soukan-no-kaze": {
             if (!target)
@@ -428,14 +428,17 @@ function castSpell(s, p, card, targetUids) {
                 parts.push(`「${cardName(u.id, s)}」を${heal}回復（LP${u.hp}）`);
             }
             drawCards(s, p, 1);
-            log(s, `${parts.join("／")}。1枚ドロー`, "heal");
+            log(s, `${parts.join("／")}。1枚ドロー`, "heal", { toUids: targets.map((u) => u.uid) });
             break;
         }
         case "koyosei-no-mure":
+            const tokenUids = [];
             for (let i = 0; i < 4; i++) {
-                pl.front.push({ uid: ++s.uidCounter, id: "koyosei-token", atk: 1, hp: 1, maxHp: 1, attacksUsed: 0, guarded: false, token: true });
+                const token = { uid: ++s.uidCounter, id: "koyosei-token", atk: 1, hp: 1, maxHp: 1, attacksUsed: 0, guarded: false, token: true };
+                tokenUids.push(token.uid);
+                pl.front.push(token);
             }
-            log(s, `AP1/LP1の小妖精トークン4体を前衛に出した（奇襲：そのターンからユニットにのみアタックでき、砦・城にはアタックできない。ガードはできない）`, "spell");
+            log(s, `AP1/LP1の小妖精トークン4体を前衛に出した（奇襲：そのターンからユニットにのみアタックでき、砦・城にはアタックできない。ガードはできない）`, "spell", { toUids: tokenUids });
             break;
         case "shuen": {
             const victims = op.front.concat(op.back);
@@ -445,7 +448,7 @@ function castSpell(s, p, card, targetUids) {
             }
             const before = pl.energy;
             gainEnergy(pl, victims.length);
-            log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell");
+            log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell", { toUids: victims.map((u) => u.uid) });
             break;
         }
         default:
@@ -460,12 +463,12 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     const causes = new Map();
     if (guard) {
         guard.guarded = true;
-        log(s, `${op.name}：「${cardName(guard.id, s)}」がガードして割り込んだ（本来の対象は無傷${target.kind === "hq" && isFinalShowdown(s) ? "。最終決戦状態の城ダメージ+1はガードしたユニットには乗りません" : ""}）`, "guard");
+        log(s, `${op.name}：「${cardName(guard.id, s)}」がガードして割り込んだ（本来の対象は無傷${target.kind === "hq" && isFinalShowdown(s) ? "。最終決戦状態の城ダメージ+1はガードしたユニットには乗りません" : ""}）`, "guard", { fromUid: attacker.uid, toUids: [guard.uid] });
         guard.hp -= attacker.atk;
         attacker.hp -= guard.atk;
         causes.set(guard.uid, `「${cardName(attacker.id, s)}」のアタック（ガード）`);
         causes.set(attacker.uid, `「${cardName(guard.id, s)}」のガードによるダメージ`);
-        log(s, `「${cardName(guard.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(guard.hp, 0)}）／「${cardName(attacker.id, s)}」にガードしたユニットから${guard.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "guard");
+        log(s, `「${cardName(guard.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(guard.hp, 0)}）／「${cardName(attacker.id, s)}」にガードしたユニットから${guard.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "guard", { toUids: [guard.uid, attacker.uid] });
         cleanupDead(s, causes);
         return;
     }
@@ -478,7 +481,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         attacker.hp -= u.atk;
         causes.set(u.uid, `「${cardName(attacker.id, s)}」のアタック`);
         causes.set(attacker.uid, `「${cardName(u.id, s)}」からのダメージ`);
-        log(s, `「${cardName(u.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(u.hp, 0)}）／「${cardName(attacker.id, s)}」にアタック対象のユニットから${u.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "attack");
+        log(s, `「${cardName(u.id, s)}」に${attacker.atk}ダメージ（残りLP${Math.max(u.hp, 0)}）／「${cardName(attacker.id, s)}」にアタック対象のユニットから${u.atk}ダメージ（残りLP${Math.max(attacker.hp, 0)}）`, "attack", { toUids: [u.uid, attacker.uid] });
         cleanupDead(s, causes);
     }
     else if (target.kind === "base") {
@@ -486,7 +489,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         const wasFinalShowdown = isFinalShowdown(s);
         const idx = target.idx;
         op.bases[idx] = (op.bases[idx] ?? 0) - attacker.atk;
-        log(s, `「${cardName(attacker.id, s)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct");
+        log(s, `「${cardName(attacker.id, s)}」が${op.name}の砦${idx + 1}に${attacker.atk}ダメージ（残り耐久${Math.max(op.bases[idx] ?? 0, 0)}）`, "struct", { fromUid: attacker.uid, toStruct: `${1 - p}-${idx}` });
         if ((op.bases[idx] ?? 0) <= 0) {
             log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id, s)}」のアタック）`, "struct");
             if (!wasFinalShowdown && isFinalShowdown(s)) {
@@ -503,7 +506,7 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         const finalShowdown = isFinalShowdown(s);
         const dmg = castleAttackDamage(s, attacker);
         op.hq -= dmg;
-        log(s, `「${cardName(attacker.id, s)}」が${op.name}の城に${dmg}ダメージ（残り耐久${Math.max(op.hq, 0)}）${finalShowdown ? `（最終決戦状態のためAP${attacker.atk}+1）` : ""}`, "struct");
+        log(s, `「${cardName(attacker.id, s)}」が${op.name}の城に${dmg}ダメージ（残り耐久${Math.max(op.hq, 0)}）${finalShowdown ? `（最終決戦状態のためAP${attacker.atk}+1）` : ""}`, "struct", { fromUid: attacker.uid, toStruct: `${1 - p}-2` });
         if (op.hq <= 0) {
             s.phase = "over";
             s.winner = p;
@@ -540,7 +543,7 @@ function beginCounter(s) {
 function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
     const sourceName = sourceIdx === 2 ? "城" : `砦${sourceIdx + 1}`;
     victim.hp -= dmg;
-    log(s, `「${cardName(victim.id, s)}」に${sourceName}の迎撃${dmg}ダメージ（残りLP${Math.max(victim.hp, 0)}）`, "counter");
+    log(s, `「${cardName(victim.id, s)}」に${sourceName}の迎撃${dmg}ダメージ（残りLP${Math.max(victim.hp, 0)}）`, "counter", { toUids: [victim.uid], fromStruct: `${1 - s.current}-${sourceIdx}` });
     const causes = new Map();
     causes.set(victim.uid, `${sourceName}の迎撃${guarded ? "（ガード）" : ""}`);
     cleanupDead(s, causes);
@@ -646,7 +649,7 @@ function applyAction(s, p, action, rng = Math.random) {
             if (!target)
                 return "迎撃の対象はアタック側の前衛から選んでください";
             const sourceName = pend.sourceIdx === 2 ? "城" : `砦${pend.sourceIdx + 1}`;
-            log(s, `${pl.name}：${sourceName}の迎撃で「${cardName(target.id, s)}」を狙う（${pend.dmg}ダメージ）`, "counter");
+            log(s, `${pl.name}：${sourceName}の迎撃で「${cardName(target.id, s)}」を狙う（${pend.dmg}ダメージ）`, "counter", { toUids: [target.uid], fromStruct: `${p}-${pend.sourceIdx}` });
             if (eligibleGuards(s, attackerSide, target.uid).length > 0) {
                 s.pending = { kind: "counterGuard", player: attackerSide, targetUid: target.uid, dmg: pend.dmg, sourceIdx: pend.sourceIdx };
             }
@@ -670,7 +673,7 @@ function applyAction(s, p, action, rng = Math.random) {
                 if (!guard)
                     return "そのユニットではガードできません";
                 guard.guarded = true;
-                log(s, `${pl.name}：「${cardName(guard.id, s)}」が迎撃をガードした（本来の対象「${cardName(target.id, s)}」は無傷）`, "guard");
+                log(s, `${pl.name}：「${cardName(guard.id, s)}」が迎撃をガードした（本来の対象「${cardName(target.id, s)}」は無傷）`, "guard", { toUids: [guard.uid], fromStruct: `${1 - p}-${pend.sourceIdx}` });
             }
             else {
                 log(s, `${pl.name}：迎撃をガードしなかった`, "guard");
@@ -702,7 +705,7 @@ function applyAction(s, p, action, rng = Math.random) {
                 pl.front.push(unit);
             else
                 pl.back.push(unit);
-            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon");
+            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon", { toUids: [card.uid], cardId: card.id });
             return null;
         }
         case "cast": {
@@ -773,7 +776,9 @@ function applyAction(s, p, action, rng = Math.random) {
             const targetDesc = target.kind === "unit"
                 ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "", s)}」`
                 : target.kind === "base" ? `砦${target.idx + 1}` : "城";
-            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言${target.kind === "hq" && isFinalShowdown(s) ? `（最終決戦状態：通れば城に${castleAttackDamage(s, attacker)}ダメージ。ガードされれば+1は乗りません）` : ""}`, "attack");
+            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言${target.kind === "hq" && isFinalShowdown(s) ? `（最終決戦状態：通れば城に${castleAttackDamage(s, attacker)}ダメージ。ガードされれば+1は乗りません）` : ""}`, "attack", target.kind === "unit"
+                ? { fromUid: attacker.uid, toUids: [target.uid] }
+                : { fromUid: attacker.uid, toStruct: `${1 - p}-${target.kind === "base" ? target.idx : 2}` });
             const guards = eligibleGuards(s, 1 - p, target.kind === "unit" ? target.uid : null);
             if (guards.length > 0) {
                 s.pending = { kind: "guard", defender: 1 - p, attackerUid: attacker.uid, target };
