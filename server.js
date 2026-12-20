@@ -80,35 +80,7 @@ function newCode() {
   for (let i = 0; i < 6; i++) code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
   return code;
 }
-const SPELL_EFFECT_IDS = [
-  "hono-no-ya", "udon", "soukan-no-kaze", "koyosei-no-mure", "goyoku-na-shukuen",
-  "kaen-hosha", "raigeki", "dragon-breath", "reito-ice", "shuen",
-];
-/** クライアントから来たカスタムカード定義を、許可した形だけに絞る（actions.ts と同じ検証）。 */
-function sanitizeCustomCard(input) {
-  if (!input || typeof input !== "object") return null;
-  const { id, name, type, cost } = input;
-  if (typeof id !== "string" || id.length < 3 || id.length > 60) return null;
-  if (!id.startsWith("custom-") || CARDS[id]) return null;
-  if (typeof name !== "string" || !name.trim() || name.trim().length > 24) return null;
-  if (type !== "unit" && type !== "spell") return null;
-  if (!Number.isInteger(cost) || cost < 0 || cost > 15) return null;
-  const intOr = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
-  const def = { id, name: name.replace(/\s+/g, " ").trim().slice(0, 24) || "カスタムカード", type, cost, custom: true };
-  if (type === "unit") {
-    def.atk = intOr(input.atk, 0, 20) ?? 1;
-    def.hp = intOr(input.hp, 1, 30) ?? 1;
-    if (input.haste === true) def.haste = true;
-    if (input.doubleAttack === true) def.doubleAttack = true;
-  } else if (typeof input.spellEffectId === "string" && SPELL_EFFECT_IDS.includes(input.spellEffectId)) {
-    def.spellEffectId = input.spellEffectId;
-  }
-  if (typeof input.effect === "string" && input.effect.trim()) def.effect = input.effect.trim().slice(0, 300);
-  if (typeof input.flavor === "string" && input.flavor.trim()) def.flavor = input.flavor.trim().slice(0, 200);
-  if (typeof input.image === "string" && input.image.length <= 240000 &&
-      /^data:image\/(jpeg|png|webp);base64,/.test(input.image)) def.image = input.image;
-  return def;
-}
+// オンライン版ではカスタムカードは作れず、デッキにも入れられない。
 function resolveDeck(deck) {
   if (!deck || typeof deck !== "object") return { error: "デッキが指定されていません" };
   const deckType = cleanText(deck.deckType, "", 40);
@@ -117,12 +89,12 @@ function resolveDeck(deck) {
   if (deckType === "custom") {
     const ids = Array.isArray(deck.deckIds)
       ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
-    const defs = (Array.isArray(deck.customCards) ? deck.customCards.slice(0, 60) : [])
-      .map(sanitizeCustomCard).filter(Boolean);
-    const err = validateDeckIds(ids, defs);
+    if ((Array.isArray(deck.customCards) && deck.customCards.length > 0) || ids.some((id) => !CARDS[id])) {
+      return { error: "カスタムカード入りのデッキはオンライン版では使えません。デッキ作成で直してください" };
+    }
+    const err = validateDeckIds(ids);
     if (err) return { error: err };
-    const used = new Set(ids);
-    return { deckType, deckLabel, ids, customCards: defs.filter((c) => used.has(c.id)) };
+    return { deckType, deckLabel, ids, customCards: [] };
   }
   return { deckType, deckLabel, ids: deckIdsFor(deckType), customCards: [] };
 }
@@ -454,10 +426,11 @@ const actions = {
       if (n > 0) counts[id] = n;
       for (let i = 0; i < n; i++) ids.push(id);
     }
+    if (ids.some((id) => !CARDS[id])) {
+      return { ok: false, error: "カスタムカードはオンライン版ではデッキに入れられません", id: null };
+    }
     const ownerHash = hashToken(args.ownerKey);
-    const ownDefs = [...customCards.values()]
-      .filter((c) => c.ownerHash === ownerHash).map((c) => c.def);
-    const err = validateDeckIds(ids, ownDefs);
+    const err = validateDeckIds(ids);
     if (err) return { ok: false, error: err, id: null };
     const name = cleanText(args.name, "カスタムデッキ", 24);
     const now = Date.now();
@@ -478,31 +451,13 @@ const actions = {
     return { ok: true, error: null, id };
   },
 
-  listCustomCards(args) {
-    if (!isValidToken(args.ownerKey)) return { cards: [] };
-    const ownerHash = hashToken(args.ownerKey);
-    const cards = [...customCards.values()]
-      .filter((c) => c.ownerHash === ownerHash)
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .map((c) => c.def);
-    return { cards };
+  listCustomCards() {
+    // オンライン版ではカスタムカードは使えないため、常に空の一覧を返す
+    return { cards: [] };
   },
 
-  saveCustomCard(args) {
-    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです" };
-    const def = sanitizeCustomCard(args.card);
-    if (!def) return { ok: false, error: "カスタムカードの内容が不正です" };
-    const ownerHash = hashToken(args.ownerKey);
-    const key = `${ownerHash}:${def.id}`;
-    const mine = customCards.get(key);
-    if (!mine) {
-      const count = [...customCards.values()].filter((c) => c.ownerHash === ownerHash).length;
-      if (count >= 60) return { ok: false, error: "カスタムカードは最大60枚までです。不要なカードを削除してください" };
-    }
-    const now = Date.now();
-    customCards.set(key, { ownerHash, def, createdAt: mine ? mine.createdAt : now, updatedAt: now });
-    saveData();
-    return { ok: true, error: null };
+  saveCustomCard() {
+    return { ok: false, error: "オンライン版ではカスタムカードは作れません" };
   },
 
   deleteCustomCard(args) {

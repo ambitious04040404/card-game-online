@@ -72,6 +72,10 @@ function castleAttackDamage(s, attacker) {
     return attacker.atk + (isFinalShowdown(s) ? 1 : 0);
 }
 function energyIncome(s) { return isAccelerated(s) ? 4 : 2; }
+/**
+ * 実際に払うコスト。「軽減」を持つドラゴンブレスは
+ * 相手のユニット（前衛・後衛とも）1体につき1軽減される（最低1）。
+ */
 function effectiveCost(s, p, cardId) {
     const c = defOf(s, cardId);
     if (!c)
