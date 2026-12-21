@@ -552,8 +552,9 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
 }
 /**
  * 決戦の覇竜の召喚時効果：自分の前方の砦か城に自傷ダメージを与える。
- * 砦の耐久を超えた分のダメージは後ろの砦・城へは入らず消滅し、
- * 自分の砦が壊れても相手に戦利品は入らない。城が落ちたら敗北。
+ * 砦の耐久を超えた分のダメージは後ろの砦・城へは入らず消滅する。
+ * 自分の砦が壊れた場合は、通常の砦破壊と同じく相手が戦利品を得る
+ * （pending bonus を相手へ渡す）。城が落ちたら敗北。
  */
 function resolveSelfDamage(s, p, uid, idx, dmg) {
     const pl = s.players[p];
@@ -577,15 +578,17 @@ function resolveSelfDamage(s, p, uid, idx, dmg) {
     const wasAccelerated = isAccelerated(s);
     const wasFinalShowdown = isFinalShowdown(s);
     pl.bases[idx] = (pl.bases[idx] ?? 0) - dmg;
-    log(s, `「${name}」が${pl.name}の砦${idx + 1}に${dmg}ダメージ（残り耐久${Math.max(pl.bases[idx] ?? 0, 0)}）（召喚時効果・自傷。余ったダメージは後ろへ入らず消滅し、相手に戦利品は入りません）`, "struct", { fromUid: uid, toStruct: `${p}-${idx}` });
+    log(s, `「${name}」が${pl.name}の砦${idx + 1}に${dmg}ダメージ（残り耐久${Math.max(pl.bases[idx] ?? 0, 0)}）（召喚時効果・自傷。余ったダメージは後ろへ入らず消滅します）`, "struct", { fromUid: uid, toStruct: `${p}-${idx}` });
     if ((pl.bases[idx] ?? 0) <= 0) {
-        log(s, `${pl.name}の砦${idx + 1}が破壊された！（「${name}」の召喚時効果のため、相手に戦利品は入らない）`, "struct");
+        log(s, `${pl.name}の砦${idx + 1}が破壊された！（「${name}」の召喚時効果。相手は戦利品を得ます）`, "struct");
         if (!wasFinalShowdown && isFinalShowdown(s)) {
             log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。マナ収入は決戦状態のまま両者+4です`, "struct");
         }
         else if (!wasAccelerated && isAccelerated(s)) {
             log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
         }
+        s.pending = { kind: "bonus", player: 1 - p, which: idx + 1 };
+        log(s, `${op.name}は戦利品を選んでください`, "struct");
     }
     return null;
 }
@@ -720,7 +723,10 @@ function applyAction(s, p, action, rng = Math.random) {
             const err = resolveSelfDamage(s, p, pend.uid, action.idx, pend.dmg);
             if (err)
                 return err;
-            s.pending = null;
+            // 自傷で砦が壊れた場合は resolveSelfDamage が相手への戦利品
+            // （pending bonus）をセットするので、それを消さない。
+            if (s.pending?.kind === "selfDamage")
+                s.pending = null;
             return null;
         }
         if (pend.kind === "counterTarget") {
@@ -790,7 +796,7 @@ function applyAction(s, p, action, rng = Math.random) {
             log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttackDecisiveOnly ? "・連撃（決戦状態・最終決戦状態のとき）" : c.doubleAttack ? "・連撃" : ""}）`, "summon", { toUids: [card.uid], cardId: card.id });
             if (c.summonSelfDamage) {
                 s.pending = { kind: "selfDamage", player: p, uid: card.uid, dmg: c.summonSelfDamage };
-                log(s, `「${c.name}」の召喚時効果：${pl.name}は自分の前方の砦か城を選んで${c.summonSelfDamage}ダメージを与えてください（砦が壊れても相手に戦利品は入りません）`, "struct");
+                log(s, `「${c.name}」の召喚時効果：${pl.name}は自分の前方の砦か城を選んで${c.summonSelfDamage}ダメージを与えてください（砦が壊れた場合、相手は戦利品を得ます）`, "struct");
             }
             return null;
         }
