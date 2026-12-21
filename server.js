@@ -1,6 +1,6 @@
 "use strict";
 /**
- * 満足キャッスル（仮）オンライン対戦 — Render等に載せられる単体Nodeサーバー。
+ * サティスファクションバトル オンライン対戦 — Render等に載せられる単体Nodeサーバー。
  * 依存パッケージなし（Node標準モジュールのみ）。
  * フロント（index.html + assets.json）の配信と、ルーム対戦API（POST /actions）を担当する。
  * ゲームルール本体は game.js / cards.js（src/*.ts からコンパイル）。
