@@ -1,0 +1,95 @@
+/* サティスファクションバトル service worker
+ *
+ * 方針:
+ * - ページ遷移（index.html）は network-first。新しい版がすぐ届き、
+ *   オフライン時だけキャッシュしたトップ画面を出す。
+ * - ハッシュ付きアセット（JS/CSS/画像）は cache-first。ファイル名が
+ *   変わるので古い版が残る心配がない。
+ * - 対戦API（/actions）は一切キャッシュしない（オンライン対戦の
+ *   盤面が古いまま固定される事故を防ぐ）。
+ * キャッシュ名の版を上げると、古いキャッシュは activate 時に消える。
+ */
+const CACHE_NAME = "satisfaction-battle-v1";
+const PRECACHE = [
+  "./",
+  "./manifest.webmanifest",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png",
+  "./icons/apple-touch-icon.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      // 1つでも欠けたら全体が失敗する addAll は使わず、個別に入れる
+      Promise.allSettled(PRECACHE.map((url) => cache.add(url))),
+    ).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
+      ))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  // 対戦API・ヘルスチェックは常にネットワークへ
+  if (url.pathname.endsWith("/actions") || url.pathname.endsWith("/healthz")) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put("./", copy));
+          return response;
+        })
+        .catch(() => caches.match("./", { ignoreSearch: true })
+          .then((cached) => cached || Response.error())),
+    );
+    return;
+  }
+
+  // manifest は更新を拾えるよう network-first、それ以外は cache-first
+  if (url.pathname.endsWith(".webmanifest")) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || Response.error())),
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok && response.type === "basic") {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      });
+    }),
+  );
+});

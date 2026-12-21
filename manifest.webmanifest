@@ -1,0 +1,37 @@
+{
+  "name": "サティスファクションバトル",
+  "short_name": "サティスバトル",
+  "description": "砦2つと城を守り合う1対1カードゲーム。オンライン対戦・CPU対戦・チュートリアル・デッキ作成つき。",
+  "lang": "ja",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14101d",
+  "theme_color": "#14101d",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ]
+}

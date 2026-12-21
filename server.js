@@ -548,6 +548,7 @@ const MIME = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",
@@ -578,7 +579,11 @@ function serveStatic(req, res, urlPath) {
     if(req.method==="HEAD"){res.end();return;}
     res.end(buf); return;
   }
-  if (rel !== "index.html") { res.writeHead(404); res.end("not found"); return; }
+  // PWA用ファイルはサイト直下で配信する（manifest / sw.js / icons/）。
+  // それ以外の直下ファイル（server.js等）は公開しない。
+  const isPwaFile = rel === "manifest.webmanifest" || rel === "sw.js"
+    || /^icons\/[A-Za-z0-9._-]+\.png$/.test(rel);
+  if (rel !== "index.html" && !isPwaFile) { res.writeHead(404); res.end("not found"); return; }
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
       // SPAフォールバック（アセット以外）
@@ -591,11 +596,15 @@ function serveStatic(req, res, urlPath) {
     }
     const ext = path.extname(filePath).toLowerCase();
     const isAsset = rel.startsWith("assets/");
-    res.writeHead(200, {
+    const headers = {
       "content-type": MIME[ext] || "application/octet-stream",
       "content-length": stat.size,
-      "cache-control": isAsset ? "public, max-age=31536000, immutable" : "no-cache",
-    });
+      // sw.js / manifest は更新をすぐ拾えるよう no-cache。アイコンは通常キャッシュ。
+      "cache-control": isAsset ? "public, max-age=31536000, immutable"
+        : rel.startsWith("icons/") ? "public, max-age=86400" : "no-cache",
+    };
+    if (rel === "sw.js") headers["service-worker-allowed"] = "/";
+    res.writeHead(200, headers);
     if (req.method === "HEAD") { res.end(); return; }
     fs.createReadStream(filePath).pipe(res);
   });

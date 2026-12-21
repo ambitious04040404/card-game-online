@@ -3,13 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="color-scheme" content="light dark" />
-    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
-         lives outside the space's routes and fails auth. -->
-    <link rel="icon" href="data:," />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="砦2つと城を守り合う1対1カードゲーム。オンライン対戦・CPU対戦・チュートリアル・デッキ作成つき。" />
+    <!-- PWA: ホーム画面に追加した時の名前・色・全画面表示。
+         manifest と service worker は client/src/pwa.tsx が、
+         ページが最上位で開かれている時（公開版・ローカル）だけ差し込む。
+         Museシェルの iframe 内ではシェル側に紐づけないため何もしない。 -->
+    <meta name="theme-color" content="#14101d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="サティスバトル" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192-fzs2nkxn.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon-jqjf084q.png" />
     <title>サティスファクションバトル</title>
     
-  <link rel="stylesheet" crossorigin href="./assets/index-mt01dv2z.css"><script type="module" crossorigin src="./assets/index-0hg3krvg.js"></script></head>
+  <link rel="stylesheet" crossorigin href="./assets/index-mt01dv2z.css"><script type="module" crossorigin src="./assets/index-1gjpdxbm.js"></script></head>
   <body>
     <div
       data-generated-space-root=""
