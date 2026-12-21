@@ -14,11 +14,26 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="サティスバトル" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192-fzs2nkxn.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon-jqjf084q.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192-t6gcvq38.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon-frzst6xa.png" />
     <title>サティスファクションバトル</title>
+    <script>
+      // ページ自体が最上位で開かれている時（公開版・ホーム画面アプリ）は
+      // html に印を付け、固定枠ではなく文書自体をスクロールさせる
+      // （theme.css 末尾参照）。Museシェルの iframe 内では何もしない。
+      // 描画前に付けて、レイアウトが切り替わるちらつきを防ぐ。
+      try {
+        if (window.self === window.top) {
+          document.documentElement.classList.add("top-level-app");
+          if (window.matchMedia("(display-mode: standalone)").matches
+            || window.navigator.standalone === true) {
+            document.documentElement.classList.add("pwa-standalone");
+          }
+        }
+      } catch (e) { /* 判定できない環境では従来表示のまま */ }
+    </script>
     
-  <link rel="stylesheet" crossorigin href="./assets/index-mt01dv2z.css"><script type="module" crossorigin src="./assets/index-1gjpdxbm.js"></script></head>
+  <link rel="stylesheet" crossorigin href="./assets/index-eya4wdd2.css"><script type="module" crossorigin src="./assets/index-qjdf8w0y.js"></script></head>
   <body>
     <div
       data-generated-space-root=""
