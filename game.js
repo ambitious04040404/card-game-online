@@ -806,10 +806,18 @@ function applyAction(s, p, action, rng = Math.random) {
     }
 }
 function viewFor(s, seat) {
+    // 相手のデッキ名は見せない（開始演出・盤面・メニュー・バトルログの
+    // どこにも出さない）。デッキ種別も名前が推測できるため一緒に伏せ、
+    // 開始時のログ行「相手名：デッキ名（40枚）」からも名前を消す。
+    const opp = s.players[1 - seat];
+    const hideOppDeck = (text) => opp && opp.deckLabel
+        ? text.split(`${opp.name}：${opp.deckLabel}`).join(opp.name)
+        : text;
     const players = s.players.map((pl, i) => {
         const { deck, hand, ...rest } = pl;
         return {
             ...rest,
+            ...(i === seat ? {} : { deckType: "", deckLabel: "" }),
             front: pl.front.map((u) => ({ ...u })),
             back: pl.back.map((u) => ({ ...u })),
             discard: pl.discard.map((c) => ({ ...c })),
@@ -820,7 +828,9 @@ function viewFor(s, seat) {
         };
     });
     return {
-        ...s, players, log: s.log.slice(),
+        ...s, players,
+        log: s.log.map((line) => ({ ...line, text: hideOppDeck(line.text) })),
+        lastEvent: hideOppDeck(s.lastEvent),
         logSeq: s.logSeq ?? s.log.length,
         pending: s.pending ? { ...s.pending } : null,
     };

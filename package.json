@@ -10,5 +10,5 @@
     "start": "node server.js",
     "test": "node scripts/smoke.mjs"
   },
-  "version": "1.3.27"
+  "version": "1.3.28"
 }
