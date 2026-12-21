@@ -532,14 +532,13 @@ exports.DECK_RECIPES = {
         "raigeki": 1,
         "teppeki": 2,
         "treant": 1,
-        "dragon-breath": 1,
+        "dragon-breath": 2,
         "daichi-kyojin": 1,
         "ogon": 1,
         "kaminari-madoushi": 1,
         "seiryu": 1,
         "eiyu-o": 1,
         "suigyoku-kyozo": 1,
-        "reimei-no-tenshou-kishi": 1,
         "shuen": 1
     },
     "ramp": {
@@ -547,7 +546,7 @@ exports.DECK_RECIPES = {
         "mori-koyosei": 1,
         "jomon-eihei": 2,
         "mori-shugohei": 2,
-        "udon": 3,
+        "udon": 2,
         "sekiheki-golem": 3,
         "tate-minarai": 2,
         "kawabe-no-tatemochi": 2,
@@ -558,7 +557,6 @@ exports.DECK_RECIPES = {
         "teppeki": 2,
         "treant": 1,
         "dragon-breath": 2,
-        "daichi-kyojin": 1,
         "ogon": 1,
         "kaminari-madoushi": 1,
         "hakugin": 1,
@@ -566,7 +564,7 @@ exports.DECK_RECIPES = {
         "eiyu-o": 1,
         "enryu": 1,
         "kodai-kyoryu": 1,
-        "reimei-no-tenshou-kishi": 1,
+        "reimei-no-tenshou-kishi": 3,
         "shuen": 3,
         "soukan-no-kaze": 1,
     },
@@ -608,8 +606,7 @@ exports.DECK_RECIPES = {
         "ogon": 2,
         "udon": 1,
         "dragon-breath": 1,
-        "shuen": 1,
-        "reimei-no-tenshou-kishi": 1,
+        "shuen": 2,
     },
     "mofumofu": {
         "yume-no-koju": 3,
@@ -657,13 +654,13 @@ exports.DECK_TYPES = [
         "id": "control",
         "label": "コントロール",
         "desc": "壁と呪文で受け切る",
-        "note": "体力の高い壁と除去呪文で相手の攻めを受け切り、「終焉の光」で盤面を一掃してから大型で反撃する守備型デッキ。「翠玉の守護巨像」と、召喚時に自分の砦か城へ3ダメージを与える代わりに決戦状態・最終決戦状態で連撃する「決戦の覇竜」が切り札です。"
+        "note": "体力の高い壁と除去呪文で相手の攻めを受け切り、「終焉の光」で盤面を一掃してから大型で反撃する守備型デッキ。「ドラゴンブレス」2枚と「翠玉の守護巨像」が切り札です。"
     },
     {
         "id": "ramp",
         "label": "ランプ",
         "desc": "錬成で大型につなぐ",
-        "note": "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「うどん」で回復とドローをしながら、終盤の圧倒的な盤面を目指します。"
+        "note": "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「うどん」で回復とドローをしながら耐え、終盤は召喚時に自分の砦か城へ3ダメージを与える代わりに決戦状態・最終決戦状態で連撃する「決戦の覇竜」3枚で締めます。"
     },
     {
         "id": "strongest",
@@ -675,7 +672,7 @@ exports.DECK_TYPES = [
         "id": "second-strongest",
         "label": "呪文テンポ",
         "desc": "呪文厚めのテンポ型",
-        "note": "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と、決戦状態・最終決戦状態で連撃する「決戦の覇竜」で締めます。受け側のデッキに強いのが特長です。"
+        "note": "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と「終焉の光」2枚で締めます。受け側のデッキに強いのが特長です。"
     },
     {
         "id": "mofumofu",
