@@ -14,8 +14,10 @@ exports.energyIncome = energyIncome;
 exports.effectiveCost = effectiveCost;
 exports.findUnit = findUnit;
 exports.eligibleGuards = eligibleGuards;
+exports.frontBaseIndex = frontBaseIndex;
 exports.cantAttackActive = cantAttackActive;
 exports.maxAttacks = maxAttacks;
+exports.hasDecisiveOnlyDoubleAttack = hasDecisiveOnlyDoubleAttack;
 exports.decisionPlayer = decisionPlayer;
 exports.deckIdsFor = deckIdsFor;
 exports.validateDeckIds = validateDeckIds;
@@ -104,7 +106,19 @@ function eligibleGuards(s, p, excludeUid) {
     const pl = s.players[p];
     if (!pl)
         return [];
+    // attacksUsed は自分のターン開始時にだけ戻るため、アタックしたユニットは
+    // そのターンの迎撃ガードも、次の相手ターンのガードもできない
+    // （決戦の覇竜の「アタックしたターンは、そのターンと次の相手ターン、
+    // ガードできない」はこの判定でそのまま効く）。
     return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && u.uid !== excludeUid);
+}
+/** 前方の（手前から順に残っている）砦の番号。両方壊れていれば null */
+function frontBaseIndex(pl) {
+    if (pl.bases[0] > 0)
+        return 0;
+    if (pl.bases[1] > 0)
+        return 1;
+    return null;
 }
 function cantAttackActive(s, u, owner) {
     if (!u.cantAttackTurn)
@@ -114,7 +128,22 @@ function cantAttackActive(s, u, owner) {
         return false;
     return u.cantAttackTurn > pl.turnCount || (u.cantAttackTurn === pl.turnCount && s.current === owner);
 }
-function maxAttacks(u) { return u.doubleAttack || cards_1.CARDS[u.id]?.doubleAttack ? 2 : 1; }
+/**
+ * そのユニットがこのターンにアタックできる回数。
+ * 決戦の覇竜の連撃は決戦状態（最終決戦状態を含む）のときだけ有効で、
+ * 通常状態では1回だけ。1回目のアタックで決戦状態に入った場合は、
+ * そのまま2回目のアタックができる。
+ */
+function maxAttacks(s, u) {
+    const def = defOf(s, u.id);
+    if (def?.doubleAttackDecisiveOnly)
+        return isAccelerated(s) ? 2 : 1;
+    return u.doubleAttack || def?.doubleAttack ? 2 : 1;
+}
+/** 決戦状態のときだけ連撃するユニットか（表示・案内用） */
+function hasDecisiveOnlyDoubleAttack(s, u) {
+    return !!defOf(s, u.id)?.doubleAttackDecisiveOnly;
+}
 function decisionPlayer(s) {
     if (s.phase === "over")
         return null;
@@ -122,6 +151,7 @@ function decisionPlayer(s) {
         switch (s.pending.kind) {
             case "guard": return s.pending.defender;
             case "bonus": return s.pending.player;
+            case "selfDamage": return s.pending.player;
             case "counterTarget": return s.pending.chooser;
             case "counterGuard": return s.pending.player;
         }
@@ -520,6 +550,45 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
         }
     }
 }
+/**
+ * 決戦の覇竜の召喚時効果：自分の前方の砦か城に自傷ダメージを与える。
+ * 砦の耐久を超えた分のダメージは後ろの砦・城へは入らず消滅し、
+ * 自分の砦が壊れても相手に戦利品は入らない。城が落ちたら敗北。
+ */
+function resolveSelfDamage(s, p, uid, idx, dmg) {
+    const pl = s.players[p];
+    const op = s.players[1 - p];
+    const unit = findUnit(s, uid)?.unit;
+    const name = unit ? cardName(unit.id, s) : "決戦の覇竜";
+    if (idx === 2) {
+        pl.hq -= dmg;
+        log(s, `「${name}」が${pl.name}の城に${dmg}ダメージ（残り耐久${Math.max(pl.hq, 0)}）（召喚時効果・自傷）`, "struct", { fromUid: uid, toStruct: `${p}-2` });
+        if (pl.hq <= 0) {
+            s.phase = "over";
+            s.winner = 1 - p;
+            s.winReason = "selfCastle";
+            s.pending = null;
+            log(s, `${pl.name}の城が破壊された！（「${name}」の召喚時効果）${op.name}の勝利！`, "struct");
+        }
+        return null;
+    }
+    if (idx !== frontBaseIndex(pl))
+        return "自傷先は自分の前方の砦か城から選んでください";
+    const wasAccelerated = isAccelerated(s);
+    const wasFinalShowdown = isFinalShowdown(s);
+    pl.bases[idx] = (pl.bases[idx] ?? 0) - dmg;
+    log(s, `「${name}」が${pl.name}の砦${idx + 1}に${dmg}ダメージ（残り耐久${Math.max(pl.bases[idx] ?? 0, 0)}）（召喚時効果・自傷。余ったダメージは後ろへ入らず消滅し、相手に戦利品は入りません）`, "struct", { fromUid: uid, toStruct: `${p}-${idx}` });
+    if ((pl.bases[idx] ?? 0) <= 0) {
+        log(s, `${pl.name}の砦${idx + 1}が破壊された！（「${name}」の召喚時効果のため、相手に戦利品は入らない）`, "struct");
+        if (!wasFinalShowdown && isFinalShowdown(s)) {
+            log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。マナ収入は決戦状態のまま両者+4です`, "struct");
+        }
+        else if (!wasAccelerated && isAccelerated(s)) {
+            log(s, `決戦状態！砦が2つとも破壊されたため、以降は両プレイヤーとも毎ターンのマナ収入が+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
+        }
+    }
+    return null;
+}
 function beginCounter(s) {
     const p = s.current;
     const pl = s.players[p];
@@ -645,6 +714,15 @@ function applyAction(s, p, action, rng = Math.random) {
             log(s, `${pl.name}：砦${pend.which}の戦利品で${text}`, "struct");
             return null;
         }
+        if (pend.kind === "selfDamage") {
+            if (action.type !== "selfDamage" || p !== pend.player)
+                return "自傷先の選択を待っています";
+            const err = resolveSelfDamage(s, p, pend.uid, action.idx, pend.dmg);
+            if (err)
+                return err;
+            s.pending = null;
+            return null;
+        }
         if (pend.kind === "counterTarget") {
             if (action.type !== "counterTarget" || p !== pend.chooser)
                 return "迎撃の対象選択を待っています";
@@ -709,7 +787,11 @@ function applyAction(s, p, action, rng = Math.random) {
                 pl.front.push(unit);
             else
                 pl.back.push(unit);
-            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttack ? "・連撃" : ""}）`, "summon", { toUids: [card.uid], cardId: card.id });
+            log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttackDecisiveOnly ? "・連撃（決戦状態・最終決戦状態のとき）" : c.doubleAttack ? "・連撃" : ""}）`, "summon", { toUids: [card.uid], cardId: card.id });
+            if (c.summonSelfDamage) {
+                s.pending = { kind: "selfDamage", player: p, uid: card.uid, dmg: c.summonSelfDamage };
+                log(s, `「${c.name}」の召喚時効果：${pl.name}は自分の前方の砦か城を選んで${c.summonSelfDamage}ダメージを与えてください（砦が壊れても相手に戦利品は入りません）`, "struct");
+            }
             return null;
         }
         case "cast": {
@@ -743,8 +825,11 @@ function applyAction(s, p, action, rng = Math.random) {
                 return "前衛のユニットを選んでください";
             if (attacker.atk <= 0)
                 return "AP0のユニットはアタックできません";
-            if (attacker.attacksUsed >= maxAttacks(attacker))
-                return "このユニットはアタック済みです";
+            if (attacker.attacksUsed >= maxAttacks(s, attacker)) {
+                return hasDecisiveOnlyDoubleAttack(s, attacker) && !isAccelerated(s)
+                    ? "このユニットはアタック済みです（連撃は決戦状態・最終決戦状態のときだけ有効です）"
+                    : "このユニットはアタック済みです";
+            }
             if (cantAttackActive(s, attacker, p))
                 return "冷凍アイスにより、このターンはアタックできません";
             const target = action.target;
@@ -780,7 +865,7 @@ function applyAction(s, p, action, rng = Math.random) {
             const targetDesc = target.kind === "unit"
                 ? `「${cardName(findUnit(s, target.uid)?.unit.id ?? "", s)}」`
                 : target.kind === "base" ? `砦${target.idx + 1}` : "城";
-            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}）が${op.name}の${targetDesc}へアタック宣言${target.kind === "hq" && isFinalShowdown(s) ? `（最終決戦状態：通れば城に${castleAttackDamage(s, attacker)}ダメージ。ガードされれば+1は乗りません）` : ""}`, "attack", target.kind === "unit"
+            log(s, `${pl.name}：「${cardName(attacker.id, s)}」（AP${attacker.atk}${attacker.attacksUsed >= 2 ? "・連撃2回目" : ""}）が${op.name}の${targetDesc}へアタック宣言${target.kind === "hq" && isFinalShowdown(s) ? `（最終決戦状態：通れば城に${castleAttackDamage(s, attacker)}ダメージ。ガードされれば+1は乗りません）` : ""}`, "attack", target.kind === "unit"
                 ? { fromUid: attacker.uid, toUids: [target.uid] }
                 : { fromUid: attacker.uid, toStruct: `${1 - p}-${target.kind === "base" ? target.idx : 2}` });
             const guards = eligibleGuards(s, 1 - p, target.kind === "unit" ? target.uid : null);

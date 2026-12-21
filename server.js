@@ -193,6 +193,11 @@ function sanitizeGameAction(a) {
       if (!["e1", "d1", "e2", "d2", "e1d1"].includes(a.choice)) return null;
       return { type: "bonus", choice: a.choice };
     }
+    case "selfDamage": {
+      // 決戦の覇竜の召喚時効果：自傷先は前方の砦（0か1）または城（2）
+      if (![0, 1, 2].includes(a.idx)) return null;
+      return { type: "selfDamage", idx: a.idx };
+    }
     case "endTurn":
     case "forfeit":
       return { type: a.type };
