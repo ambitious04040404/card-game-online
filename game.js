@@ -24,6 +24,7 @@ exports.validateDeckIds = validateDeckIds;
 exports.createGame = createGame;
 exports.spellTargetUids = spellTargetUids;
 exports.canPlayReason = canPlayReason;
+exports.applyDisconnectWin = applyDisconnectWin;
 exports.applyAction = applyAction;
 exports.viewFor = viewFor;
 // 共有ゲームエンジン：CPU戦（クライアント）とオンライン対戦（サーバー）の両方で使う。
@@ -626,6 +627,22 @@ function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
     s.pending = null;
     if (s.phase !== "over")
         nextTurn(s);
+}
+/**
+ * 相手の離脱による不戦勝を確定する（オンライン対戦のみ）。
+ * 離脱していた側ではなく、請求した側（claimant）の勝利として記録する。
+ */
+function applyDisconnectWin(s, claimant) {
+    if (s.phase === "over")
+        return "バトルは終了しています";
+    const loser = s.players[1 - claimant];
+    const winner = s.players[claimant];
+    s.phase = "over";
+    s.winner = claimant;
+    s.winReason = "disconnect";
+    s.pending = null;
+    log(s, `${loser.name}の接続が確認できないため、${winner.name}の不戦勝！${winner.name}の勝利！`, "struct");
+    return null;
 }
 /** アクションを適用する。成功なら null、失敗なら理由文字列（状態は変更しない想定で検証を先に行う） */
 function applyAction(s, p, action, rng = Math.random) {

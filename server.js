@@ -9,7 +9,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { CARDS, applyAction, createGame, deckIdsFor, validateDeckIds, viewFor } = require("./game");
+const { CARDS, applyAction, applyDisconnectWin, createGame, deckIdsFor, validateDeckIds, viewFor } = require("./game");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -22,6 +22,8 @@ const DATA_FILE = process.env.DATA_FILE === "off"
   : (process.env.DATA_FILE || path.join(__dirname, "data.json"));
 const ROOM_TTL_MS = 7 * 24 * 3600 * 1000;
 const MAX_BODY = 8 * 1024 * 1024; // カスタムカードのイラスト(data URL)を含むため
+/** 相手の接続がこの時間確認できなければ、不戦勝を請求できる */
+const DISCONNECT_CLAIM_AFTER_MS = 90_000;
 
 // ---------------------------------------------------------------- state
 /** @type {Map<string, object>} code -> room */
@@ -103,7 +105,15 @@ function seatOf(room, tokenHash) {
   if (room.guestTokenHash && room.guestTokenHash === tokenHash) return 1;
   return null;
 }
+function opponentIdleMs(room, seat) {
+  if (room.status !== "playing") return null;
+  const seen = seat === 0 ? room.guestSeenAt : room.hostSeenAt;
+  // 接続時刻が無い旧ルームは最終更新時刻から数える
+  const since = seen ?? room.updatedAt;
+  return Math.max(0, Date.now() - since);
+}
 function roomResult(room, seat, error = null) {
+  const idleMs = seat !== null ? opponentIdleMs(room, seat) : null;
   return {
     ok: !error,
     error,
@@ -116,6 +126,10 @@ function roomResult(room, seat, error = null) {
     guestName: room.guestName,
     rematchMine: seat === 0 ? room.rematchHost === 1 : room.rematchGuest === 1,
     rematchTheirs: seat === 0 ? room.rematchGuest === 1 : room.rematchHost === 1,
+    opponentIdleSec: idleMs === null ? null : Math.floor(idleMs / 1000),
+    disconnectClaimInSec: idleMs === null
+      ? null
+      : Math.max(0, Math.ceil((DISCONNECT_CLAIM_AFTER_MS - idleMs) / 1000)),
     // 自分の視点の盤面だけ返す（相手の手札・デッキの中身は含まない）
     view: room.state && seat !== null ? viewFor(room.state, seat) : null,
   };
@@ -123,7 +137,8 @@ function roomResult(room, seat, error = null) {
 function emptyResult(error) {
   return {
     ok: false, error, code: null, seat: null, status: null, matchKind: null, version: 0,
-    hostName: null, guestName: null, rematchMine: false, rematchTheirs: false, view: null,
+    hostName: null, guestName: null, rematchMine: false, rematchTheirs: false,
+    opponentIdleSec: null, disconnectClaimInSec: null, view: null,
   };
 }
 function touch(room) {
@@ -131,6 +146,18 @@ function touch(room) {
   room.updatedAt = Date.now();
   saveData();
   return room;
+}
+/** 自分の接続時刻だけを進める（version は上げない）。 */
+function touchPresence(room, seat) {
+  const now = Date.now();
+  const prev = seat === 0 ? room.hostSeenAt : room.guestSeenAt;
+  if (prev && now - prev < 5_000) return room;
+  if (seat === 0) room.hostSeenAt = now; else room.guestSeenAt = now;
+  saveData();
+  return room;
+}
+function markSeen(room, seat) {
+  if (seat === 0) room.hostSeenAt = Date.now(); else room.guestSeenAt = Date.now();
 }
 function loadRoom(code) {
   if (typeof code !== "string") return null;
@@ -232,7 +259,7 @@ const actions = {
         hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
         hostCustomCards: deck.customCards,
         guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
-        state: null, version: 1, rematchHost: 0, rematchGuest: 0,
+        state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
         createdAt: now, updatedAt: now,
       };
       rooms.set(code, room);
@@ -274,6 +301,7 @@ const actions = {
       other.guestDeckLabel = deck.deckLabel;
       other.guestDeckIds = deck.ids;
       other.guestCustomCards = deck.customCards;
+      other.guestSeenAt = now;
       other.status = "playing";
       other.state = startState(other);
       touch(other);
@@ -285,6 +313,7 @@ const actions = {
       mine.hostDeckLabel = deck.deckLabel;
       mine.hostDeckIds = deck.ids;
       mine.hostCustomCards = deck.customCards;
+      mine.hostSeenAt = now;
       touch(mine);
       return roomResult(mine, 0);
     }
@@ -301,7 +330,7 @@ const actions = {
         hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
         hostCustomCards: deck.customCards,
         guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
-        state: null, version: 1, rematchHost: 0, rematchGuest: 0,
+        state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
         createdAt: now, updatedAt: now,
       };
       rooms.set(code, room);
@@ -328,6 +357,7 @@ const actions = {
     room.guestDeckLabel = deck.deckLabel;
     room.guestDeckIds = deck.ids;
     room.guestCustomCards = deck.customCards;
+    room.guestSeenAt = Date.now();
     room.status = "playing";
     room.state = startState(room);
     touch(room);
@@ -340,6 +370,7 @@ const actions = {
     if (!room) return emptyResult("ルームが見つかりません（期限切れの可能性があります）");
     const seat = seatOf(room, hashToken(args.token));
     if (seat === null) return emptyResult("このルームの参加者ではありません");
+    touchPresence(room, seat);
     // ランダムマッチ待機中は生存確認として更新時刻を進める（離脱した待ちを掃除するため）
     if (room.status === "waiting" && room.matchKind === "random" && seat === 0
       && Date.now() - room.updatedAt > 20000) {
@@ -360,7 +391,34 @@ const actions = {
     if (!action) return roomResult(room, seat, "不正な操作です");
     const err = applyAction(room.state, seat, action);
     if (err) return roomResult(room, seat, err);
+    markSeen(room, seat);
     room.status = room.state.phase === "over" ? "finished" : "playing";
+    room.rematchHost = 0;
+    room.rematchGuest = 0;
+    touch(room);
+    return roomResult(room, seat);
+  },
+
+  claimDisconnectWin(args) {
+    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    const room = loadRoom(args.code);
+    if (!room) return emptyResult("ルームが見つかりません");
+    const seat = seatOf(room, hashToken(args.token));
+    if (seat === null) return emptyResult("このルームの参加者ではありません");
+    touchPresence(room, seat);
+    if (room.status !== "playing" || !room.state) {
+      return roomResult(room, seat, "対戦中だけ不戦勝を請求できます");
+    }
+    const idleMs = opponentIdleMs(room, seat) ?? 0;
+    if (idleMs < DISCONNECT_CLAIM_AFTER_MS) {
+      const remain = Math.ceil((DISCONNECT_CLAIM_AFTER_MS - idleMs) / 1000);
+      return roomResult(room, seat,
+        `相手の接続がまだ確認できています。あと約${remain}秒、接続が確認できなければ不戦勝を請求できます`);
+    }
+    const err = applyDisconnectWin(room.state, seat);
+    if (err) return roomResult(room, seat, err);
+    markSeen(room, seat);
+    room.status = "finished";
     room.rematchHost = 0;
     room.rematchGuest = 0;
     touch(room);
@@ -374,6 +432,7 @@ const actions = {
     const seat = seatOf(room, hashToken(args.token));
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (room.status !== "finished") return roomResult(room, seat, "対戦終了後に再戦できます");
+    markSeen(room, seat);
     if (args.deck) {
       const deck = resolveDeck(args.deck);
       if (deck.error) return roomResult(room, seat, deck.error);
