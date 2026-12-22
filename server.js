@@ -32,6 +32,8 @@ const rooms = new Map();
 const customDecks = new Map();
 /** @type {Map<string, object>} `${ownerHash}:${cardId}` -> custom card */
 const customCards = new Map();
+/** @type {Map<string, object>} ownerHash -> 挑戦モードの記録 {tempo,strongest,haryu} */
+const challengeRecords = new Map();
 
 function loadData() {
   if (!DATA_FILE) return;
@@ -41,7 +43,8 @@ function loadData() {
     for (const room of data.rooms || []) rooms.set(room.code, room);
     for (const deck of data.decks || []) customDecks.set(deck.id, deck);
     for (const card of data.cards || []) customCards.set(`${card.ownerHash}:${card.def.id}`, card);
-    console.log(`loaded ${rooms.size} rooms, ${customDecks.size} custom decks, ${customCards.size} custom cards`);
+    for (const rec of data.challenge || []) challengeRecords.set(rec.ownerHash, rec.state);
+    console.log(`loaded ${rooms.size} rooms, ${customDecks.size} custom decks, ${customCards.size} custom cards, ${challengeRecords.size} challenge records`);
   } catch (err) {
     if (err.code !== "ENOENT") console.warn("data load failed:", err.message);
   }
@@ -57,6 +60,7 @@ function saveData() {
         rooms: [...rooms.values()],
         decks: [...customDecks.values()],
         cards: [...customCards.values()],
+        challenge: [...challengeRecords.entries()].map(([ownerHash, state]) => ({ ownerHash, state })),
       }));
       fs.renameSync(tmp, DATA_FILE);
     } catch (err) {
@@ -92,7 +96,7 @@ function resolveDeck(deck) {
     const ids = Array.isArray(deck.deckIds)
       ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
     if ((Array.isArray(deck.customCards) && deck.customCards.length > 0) || ids.some((id) => !CARDS[id])) {
-      return { error: "カスタムカード入りのデッキはオンライン版では使えません。デッキ作成で直してください" };
+      return { error: "カスタムカード入りのデッキはオンライン版では使えません。デッキ編成で直してください" };
     }
     const err = validateDeckIds(ids);
     if (err) return { error: err };
@@ -234,6 +238,40 @@ function sanitizeGameAction(a) {
 }
 
 // ---------------------------------------------------------------- actions
+
+// 挑戦モードの記録。段階は tempo（呪文テンポ）→ strongest（ミドルアグロ）→ haryu（覇竜デッキ）。
+// ブラウザ側にも同じ記録を保持し、どちらか大きい方へマージするため、
+// サーバー側のデータが消えてもブラウザ側から復旧できる。
+const CHALLENGE_STAGES = ["tempo", "strongest", "haryu"];
+function emptyChallengeState() {
+  const stage = () => ({ cleared: false, wins: 0, losses: 0 });
+  return { tempo: stage(), strongest: stage(), haryu: stage() };
+}
+function cleanChallengeState(input) {
+  const state = emptyChallengeState();
+  if (!input || typeof input !== "object") return state;
+  for (const id of CHALLENGE_STAGES) {
+    const rec = input[id];
+    if (!rec || typeof rec !== "object") continue;
+    const wins = Number.isInteger(rec.wins) ? Math.min(Math.max(rec.wins, 0), 100000) : 0;
+    const losses = Number.isInteger(rec.losses) ? Math.min(Math.max(rec.losses, 0), 100000) : 0;
+    state[id] = { cleared: rec.cleared === true || wins > 0, wins, losses };
+  }
+  return state;
+}
+function mergeChallengeState(a, b) {
+  const merged = emptyChallengeState();
+  for (const id of CHALLENGE_STAGES) {
+    const wins = Math.max(a[id].wins, b[id].wins);
+    merged[id] = {
+      cleared: a[id].cleared || b[id].cleared || wins > 0,
+      wins,
+      losses: Math.max(a[id].losses, b[id].losses),
+    };
+  }
+  return merged;
+}
+
 const actions = {
   createRoom(args) {
     if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
@@ -513,6 +551,24 @@ const actions = {
     customDecks.set(id, { id, ownerHash, name, counts, createdAt: now, updatedAt: now });
     saveData();
     return { ok: true, error: null, id };
+  },
+
+  getChallengeRecord(args) {
+    if (!isValidToken(args.ownerKey)) return { state: emptyChallengeState() };
+    const state = challengeRecords.get(hashToken(args.ownerKey));
+    return { state: state ? cleanChallengeState(state) : emptyChallengeState() };
+  },
+
+  saveChallengeRecord(args) {
+    if (!isValidToken(args.ownerKey)) return { ok: false, state: emptyChallengeState() };
+    const ownerHash = hashToken(args.ownerKey);
+    const merged = mergeChallengeState(
+      cleanChallengeState(challengeRecords.get(ownerHash)),
+      cleanChallengeState(args.state),
+    );
+    challengeRecords.set(ownerHash, merged);
+    saveData();
+    return { ok: true, state: merged };
   },
 
   listCustomCards() {

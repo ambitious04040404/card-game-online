@@ -608,6 +608,30 @@ exports.DECK_RECIPES = {
         "dragon-breath": 1,
         "shuen": 2,
     },
+    "haryu": {
+        "jomon-eihei": 3,
+        "mori-shugohei": 2,
+        "koyosei-no-mure": 1,
+        "hono-no-ya": 2,
+        "udon": 2,
+        "soukan-no-kaze": 2,
+        "reito-ice": 2,
+        "tate-minarai": 2,
+        "sekiheki-golem": 2,
+        "otaate-kishi": 2,
+        "shugo-kishi": 2,
+        "ryu-kihei": 2,
+        "raigeki": 1,
+        "teppeki": 2,
+        "hakugin": 1,
+        "ogon": 1,
+        "dragon-breath": 2,
+        "seiryu": 2,
+        "enryu": 1,
+        "reimei-no-tenshou-kishi": 3,
+        "kodai-kyoryu": 1,
+        "shuen": 2
+    },
     "mofumofu": {
         "yume-no-koju": 3,
         "mori-koyosei": 1,
@@ -632,12 +656,6 @@ exports.DECK_RECIPES = {
     },
 };
 exports.DECK_TYPES = [
-    {
-        "id": "normal",
-        "label": "通常デッキ",
-        "desc": "ユニット30枚＋呪文10枚",
-        "note": "攻守のバランスが取れた標準デッキ。大型の「古代の巨竜」が切り札です。初めての対戦におすすめです。"
-    },
     {
         "id": "aggro",
         "label": "アグロ",
@@ -673,6 +691,12 @@ exports.DECK_TYPES = [
         "label": "呪文テンポ",
         "desc": "呪文厚めのテンポ型",
         "note": "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と「終焉の光」2枚で締めます。受け側のデッキに強いのが特長です。"
+    },
+    {
+        "id": "haryu",
+        "label": "覇竜デッキ",
+        "desc": "最強CPU向け・決戦の覇竜3枚",
+        "note": "最強CPUが使う用に作った、決戦の覇竜3枚を主役にしたデッキ（ユニット26枚＋呪文14枚）。壁と除去・ドロー呪文で決戦状態まで耐え、「送還の風」でガードをどかして覇竜の連撃を通します。挑戦モードの最終段階で最強CPUが使います（自分で使ってもよいです）。"
     },
     {
         "id": "mofumofu",
