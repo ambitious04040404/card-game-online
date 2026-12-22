@@ -18,6 +18,7 @@ exports.frontBaseIndex = frontBaseIndex;
 exports.cantAttackActive = cantAttackActive;
 exports.maxAttacks = maxAttacks;
 exports.hasDecisiveOnlyDoubleAttack = hasDecisiveOnlyDoubleAttack;
+exports.forcedSecondAttackOf = forcedSecondAttackOf;
 exports.decisionPlayer = decisionPlayer;
 exports.deckIdsFor = deckIdsFor;
 exports.validateDeckIds = validateDeckIds;
@@ -108,9 +109,8 @@ function eligibleGuards(s, p, excludeUid) {
     if (!pl)
         return [];
     // attacksUsed は自分のターン開始時にだけ戻るため、アタックしたユニットは
-    // そのターンの迎撃ガードも、次の相手ターンのガードもできない
-    // （決戦の覇竜の「アタックしたターンは、そのターンと次の相手ターン、
-    // ガードできない」はこの判定でそのまま効く）。
+    // そのターンの迎撃ガードも、次の相手ターンのガードもできない。
+    // 決戦の覇竜も例外ではなく、連撃でアタックした後はガードできない。
     return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && u.uid !== excludeUid);
 }
 /** 前方の（手前から順に残っている）砦の番号。両方壊れていれば null */
@@ -132,8 +132,8 @@ function cantAttackActive(s, u, owner) {
 /**
  * そのユニットがこのターンにアタックできる回数。
  * 決戦の覇竜の連撃は決戦状態（最終決戦状態を含む）のときだけ有効で、
- * 通常状態では1回だけ。1回目のアタックで決戦状態に入った場合は、
- * そのまま2回目のアタックができる。
+ * 通常状態では1回だけ。1回目のアタックで決戦状態に入った場合も、
+ * アタック後にもう一度アタックする（2回目は任意ではなく強制）。
  */
 function maxAttacks(s, u) {
     const def = defOf(s, u.id);
@@ -144,6 +144,16 @@ function maxAttacks(s, u) {
 /** 決戦状態のときだけ連撃するユニットか（表示・案内用） */
 function hasDecisiveOnlyDoubleAttack(s, u) {
     return !!defOf(s, u.id)?.doubleAttackDecisiveOnly;
+}
+/** 連撃の2回目アタック待ちが今も有効なら、そのプレイヤーとユニットを返す */
+function forcedSecondAttackOf(s) {
+    const forced = s.forcedSecondAttack;
+    if (!forced || s.phase === "over")
+        return null;
+    const unit = s.players[forced.player]?.front.find((u) => u.uid === forced.uid);
+    if (!unit || unit.hp <= 0 || unit.attacksUsed !== 1)
+        return null;
+    return { player: forced.player, unit };
 }
 function decisionPlayer(s) {
     if (s.phase === "over")
@@ -159,7 +169,7 @@ function decisionPlayer(s) {
     }
     if (s.phase === "mulligan")
         return null;
-    return s.current;
+    return forcedSecondAttackOf(s)?.player ?? s.current;
 }
 function log(s, text, kind = "system", fx) {
     s.log.push(fx ? { text, kind, fx } : { text, kind });
@@ -217,7 +227,8 @@ function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, cu
     const s = {
         players: [newPlayer(names[0], deckTypes[0], deckLabels[0]), newPlayer(names[1], deckTypes[1], deckLabels[1])],
         firstPlayer: rng() < 0.5 ? 0 : 1, current: 0, turnNumber: 1,
-        phase: "mulligan", pending: null, winner: null, winReason: null,
+        phase: "mulligan", pending: null, forcedSecondAttack: null,
+        winner: null, winReason: null,
         log: [], uidCounter: 0, lastEvent: "", logSeq: 0,
         customCards: customCards?.length
             ? Object.fromEntries(customCards.map((c) => [c.id, c]))
@@ -244,6 +255,7 @@ function drawCards(s, p, n) {
                 s.winner = 1 - p;
                 s.winReason = "deck";
                 s.pending = null;
+                s.forcedSecondAttack = null;
                 log(s, `${pl.name}はデッキを引けなかったため敗北。${s.players[1 - p]?.name}の勝利！`, "struct");
             }
             break;
@@ -273,6 +285,7 @@ function cleanupDead(s, causes) {
 function startTurn(s, p) {
     const pl = s.players[p];
     s.current = p;
+    s.forcedSecondAttack = null;
     pl.turnCount++;
     pl.converted = false;
     pl.attackStarted = false;
@@ -331,6 +344,9 @@ function canPlayReason(s, p, card) {
         return "不明なカードです";
     if (s.phase === "over")
         return "バトルは終了しています";
+    if (forcedSecondAttackOf(s)?.player === p) {
+        return "【連撃】でもう一度アタックしてください";
+    }
     if (c.type === "unit") {
         if (pl.attackStarted)
             return "アタックフェイズ中は召喚できません";
@@ -547,8 +563,35 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
             s.winner = p;
             s.winReason = "castle";
             s.pending = null;
+            s.forcedSecondAttack = null;
             log(s, `${op.name}の城が破壊された！${pl.name}の勝利！`, "struct");
         }
+    }
+}
+/**
+ * 【連撃】の2回目を予約する。決戦状態・最終決戦状態で決戦の覇竜が
+ * 1回目アタックを終え、まだ前衛に生き残っている場合だけ。
+ * 1回目のアタックで砦が壊れて決戦状態に入った場合も対象になる。
+ * 砦破壊の戦利品（pending bonus）が割り込む場合は、予約だけして
+ * 戦利品の選択が終わってから案内を出す。
+ */
+function queueForcedSecondAttack(s, p, attacker) {
+    if (s.phase === "over") {
+        s.forcedSecondAttack = null;
+        return;
+    }
+    if (attacker.attacksUsed !== 1)
+        return;
+    if (!hasDecisiveOnlyDoubleAttack(s, attacker))
+        return;
+    if (!isAccelerated(s))
+        return;
+    const alive = s.players[p]?.front.some((u) => u.uid === attacker.uid && u.hp > 0);
+    if (!alive)
+        return;
+    s.forcedSecondAttack = { player: p, uid: attacker.uid };
+    if (!s.pending) {
+        log(s, `【連撃】「${cardName(attacker.id, s)}」はもう一度アタックする。対象を選んでください`, "attack", { fromUid: attacker.uid });
     }
 }
 /**
@@ -570,6 +613,7 @@ function resolveSelfDamage(s, p, uid, idx, dmg) {
             s.winner = 1 - p;
             s.winReason = "selfCastle";
             s.pending = null;
+            s.forcedSecondAttack = null;
             log(s, `${pl.name}の城が破壊された！（「${name}」の召喚時効果）${op.name}の勝利！`, "struct");
         }
         return null;
@@ -641,6 +685,7 @@ function applyDisconnectWin(s, claimant) {
     s.winner = claimant;
     s.winReason = "disconnect";
     s.pending = null;
+    s.forcedSecondAttack = null;
     log(s, `${loser.name}の接続が確認できないため、${winner.name}の不戦勝！${winner.name}の勝利！`, "struct");
     return null;
 }
@@ -655,6 +700,7 @@ function applyAction(s, p, action, rng = Math.random) {
         s.winner = 1 - p;
         s.winReason = "forfeit";
         s.pending = null;
+        s.forcedSecondAttack = null;
         log(s, `${pl.name}が投了した。${op.name}の勝利！`, "struct");
         return null;
     }
@@ -700,6 +746,7 @@ function applyAction(s, p, action, rng = Math.random) {
             }
             s.pending = null;
             resolveAttackDamage(s, 1 - p, attacker, pend.target, guard);
+            queueForcedSecondAttack(s, 1 - p, attacker);
             return null;
         }
         if (pend.kind === "bonus") {
@@ -732,6 +779,10 @@ function applyAction(s, p, action, rng = Math.random) {
                 text = `マナ+1と1枚ドロー（現在マナ${pl.energy}）`;
             }
             log(s, `${pl.name}：砦${pend.which}の戦利品で${text}`, "struct");
+            const forced = forcedSecondAttackOf(s);
+            if (forced) {
+                log(s, `【連撃】「${cardName(forced.unit.id, s)}」はもう一度アタックする。対象を選んでください`, "attack", { fromUid: forced.unit.uid });
+            }
             return null;
         }
         if (pend.kind === "selfDamage") {
@@ -785,6 +836,18 @@ function applyAction(s, p, action, rng = Math.random) {
             }
             applyCounterDamage(s, guard ?? target, pend.dmg, pend.sourceIdx, !!guard);
             return null;
+        }
+    }
+    // 【連撃】の2回目待ちでは、同じユニットのアタック以外はできない
+    // （呪文・他のユニットのアタック・ターン終了も不可。投了は上で許可）。
+    const forced = forcedSecondAttackOf(s);
+    if (s.forcedSecondAttack && !forced)
+        s.forcedSecondAttack = null;
+    if (forced) {
+        if (p !== forced.player)
+            return "相手の【連撃】の2回目アタックを待っています";
+        if (action.type !== "attack" || action.uid !== forced.unit.uid) {
+            return `【連撃】「${cardName(forced.unit.id, s)}」でもう一度アタックしてください`;
         }
     }
     if (p !== s.current)
@@ -874,6 +937,9 @@ function applyAction(s, p, action, rng = Math.random) {
                 if (!bothBasesDown(op))
                     return "城は両方の砦を破壊した後でないとアタックできません";
             }
+            if (s.forcedSecondAttack?.player === p && s.forcedSecondAttack.uid === attacker.uid) {
+                s.forcedSecondAttack = null;
+            }
             if (!pl.attackStarted)
                 log(s, `―― アタックフェイズ ――（ここからは召喚・錬成はできず、アタックと呪文だけです）`, "turn");
             pl.attackStarted = true;
@@ -898,6 +964,7 @@ function applyAction(s, p, action, rng = Math.random) {
             }
             else {
                 resolveAttackDamage(s, p, attacker, target, null);
+                queueForcedSecondAttack(s, p, attacker);
             }
             return null;
         }
