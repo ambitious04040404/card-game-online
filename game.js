@@ -20,8 +20,10 @@ exports.maxAttacks = maxAttacks;
 exports.hasDecisiveOnlyDoubleAttack = hasDecisiveOnlyDoubleAttack;
 exports.forcedSecondAttackOf = forcedSecondAttackOf;
 exports.decisionPlayer = decisionPlayer;
+exports.setLogQuiet = setLogQuiet;
 exports.deckIdsFor = deckIdsFor;
 exports.validateDeckIds = validateDeckIds;
+exports.validateDraftDeckIds = validateDraftDeckIds;
 exports.createGame = createGame;
 exports.spellTargetUids = spellTargetUids;
 exports.canPlayReason = canPlayReason;
@@ -171,7 +173,16 @@ function decisionPlayer(s) {
         return null;
     return forcedSecondAttackOf(s)?.player ?? s.current;
 }
+/**
+ * CPUの探索シミュレーション用：ログ文字列の生成を止める。
+ * 探索では盤面を何万回も複製して applyAction するため、ログ生成が
+ * 大きなコストになる。探索の前後で必ず戻すこと（try/finally）。
+ */
+let logQuiet = false;
+function setLogQuiet(quiet) { logQuiet = quiet; }
 function log(s, text, kind = "system", fx) {
+    if (logQuiet)
+        return;
     s.log.push(fx ? { text, kind, fx } : { text, kind });
     if (s.log.length > 300)
         s.log.splice(0, s.log.length - 300);
@@ -215,6 +226,22 @@ function validateDeckIds(ids, customCards) {
     }
     return null;
 }
+/**
+ * ドラフト（2ピック）で組んだデッキの検証。
+ * オンライン対戦へ将来つなぐための下地で、画面の入口はまだない。
+ * ピックでは同名が重なるため同名上限は設けず、枚数は最終仕様が
+ * 決まるまで 20〜40 枚の範囲を受け付ける。トークンと未知カードは不可。
+ */
+function validateDraftDeckIds(ids) {
+    if (ids.length < 20 || ids.length > 40)
+        return "ドラフトデッキは20〜40枚にしてください";
+    for (const id of ids) {
+        const c = cards_1.CARDS[id];
+        if (!c || c.token)
+            return "使えないカードが含まれています";
+    }
+    return null;
+}
 function newPlayer(name, deckType, deckLabel) {
     return {
         name, deckType, deckLabel, deck: [], hand: [], front: [], back: [], discard: [],
@@ -241,7 +268,7 @@ function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, cu
         drawCards(s, p, 3);
     }
     log(s, `バトル開始。先攻は${s.players[s.firstPlayer]?.name}。手札の引き直し（マリガン）をしてください`, "turn");
-    log(s, `${names[0]}：${deckLabels[0]}（40枚）／${names[1]}：${deckLabels[1]}（40枚）`);
+    log(s, `${names[0]}：${deckLabels[0]}（${deckIds[0]?.length ?? 0}枚）／${names[1]}：${deckLabels[1]}（${deckIds[1]?.length ?? 0}枚）`);
     return s;
 }
 function drawCards(s, p, n) {

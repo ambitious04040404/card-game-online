@@ -9,7 +9,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { CARDS, applyAction, applyDisconnectWin, createGame, deckIdsFor, validateDeckIds, viewFor } = require("./game");
+const { CARDS, applyAction, applyDisconnectWin, createGame, deckIdsFor, validateDeckIds, validateDraftDeckIds, viewFor } = require("./game");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -109,6 +109,17 @@ function resolveDeck(deck) {
   const deckType = cleanText(deck.deckType, "", 40);
   const deckLabel = cleanText(deck.deckLabel, "デッキ", 30);
   if (!deckType) return { error: "デッキが指定されていません" };
+  // ドラフト（2ピック）デッキ。将来のオンライン対戦用の下地で画面の入口はまだない
+  if (deckType === "draft") {
+    const ids = Array.isArray(deck.deckIds)
+      ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
+    if (Array.isArray(deck.customCards) && deck.customCards.length > 0) {
+      return { error: "カスタムカードはオンライン版では使えません" };
+    }
+    const err = validateDraftDeckIds(ids);
+    if (err) return { error: err };
+    return { deckType, deckLabel, ids, customCards: [] };
+  }
   if (deckType === "custom") {
     const ids = Array.isArray(deck.deckIds)
       ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
@@ -289,6 +300,79 @@ function mergeChallengeState(a, b) {
   return merged;
 }
 
+// 待機列マッチング。kind ごとに待機列を分ける（random と draft が混ざらない）。
+// draft は2ピック等のドラフトデッキ同士の将来用で、画面の入口はまだない。
+function matchmake(args, kind) {
+if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+const deck = resolveDeck(args.deck);
+if (deck.error) return emptyResult(deck.error);
+const now = Date.now();
+const tokenHash = hashToken(args.token);
+// 離脱したランダムマッチの待ちを掃除する（生存確認が90秒以上ないもの）
+for (const [code, room] of rooms) {
+  if (room.status === "waiting" && room.matchKind === kind && now - room.updatedAt > 90000) {
+    rooms.delete(code);
+  } else if (now - room.updatedAt > ROOM_TTL_MS) {
+    rooms.delete(code);
+  }
+}
+const waiting = [...rooms.values()]
+  .filter((r) => r.status === "waiting" && r.matchKind === kind)
+  .sort((a, b) => a.createdAt - b.createdAt);
+const mine = waiting.find((r) => r.hostTokenHash === tokenHash) || null;
+const other = waiting.find((r) => r.hostTokenHash !== tokenHash) || null;
+// 相手が待っていて、自分が後から来た場合は相手のルームへ入る。
+// 自分の方が先に待っていた場合はそのまま待ち続け、相手が入ってくる。
+if (other && (!mine || mine.createdAt > other.createdAt)) {
+  if (mine) rooms.delete(mine.code);
+  for (const [code, room] of rooms) {
+    if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
+  }
+  other.guestTokenHash = tokenHash;
+  other.guestName = cleanText(args.name, "ゲスト", 12);
+  other.guestDeckType = deck.deckType;
+  other.guestDeckLabel = deck.deckLabel;
+  other.guestDeckIds = deck.ids;
+  other.guestCustomCards = deck.customCards;
+  other.guestSeenAt = now;
+  other.status = "playing";
+  other.state = startState(other);
+  touch(other);
+  return roomResult(other, 1);
+}
+if (mine) {
+  mine.hostName = cleanText(args.name, "ホスト", 12);
+  mine.hostDeckType = deck.deckType;
+  mine.hostDeckLabel = deck.deckLabel;
+  mine.hostDeckIds = deck.ids;
+  mine.hostCustomCards = deck.customCards;
+  mine.hostSeenAt = now;
+  touch(mine);
+  return roomResult(mine, 0);
+}
+for (const [code, room] of rooms) {
+  if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
+}
+for (let attempt = 0; attempt < 16; attempt++) {
+  const code = newCode();
+  if (rooms.has(code)) continue;
+  const room = {
+    code, status: "waiting", matchKind: kind,
+    hostTokenHash: tokenHash, guestTokenHash: null,
+    hostName: cleanText(args.name, "ホスト", 12), guestName: null,
+    hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
+    hostCustomCards: deck.customCards,
+    guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
+    state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
+    createdAt: now, updatedAt: now,
+  };
+  rooms.set(code, room);
+  saveData();
+  return roomResult(room, 0);
+}
+return emptyResult("マッチングを開始できませんでした。もう一度お試しください");
+}
+
 const actions = {
   heartbeatPresence(args) {
     if (!isValidToken(args.token)) return { online: 0, battling: 0, waiting: 0 };
@@ -337,74 +421,13 @@ const actions = {
   },
 
   randomMatch(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
-    const deck = resolveDeck(args.deck);
-    if (deck.error) return emptyResult(deck.error);
-    const now = Date.now();
-    const tokenHash = hashToken(args.token);
-    // 離脱したランダムマッチの待ちを掃除する（生存確認が90秒以上ないもの）
-    for (const [code, room] of rooms) {
-      if (room.status === "waiting" && room.matchKind === "random" && now - room.updatedAt > 90000) {
-        rooms.delete(code);
-      } else if (now - room.updatedAt > ROOM_TTL_MS) {
-        rooms.delete(code);
-      }
-    }
-    const waiting = [...rooms.values()]
-      .filter((r) => r.status === "waiting" && r.matchKind === "random")
-      .sort((a, b) => a.createdAt - b.createdAt);
-    const mine = waiting.find((r) => r.hostTokenHash === tokenHash) || null;
-    const other = waiting.find((r) => r.hostTokenHash !== tokenHash) || null;
-    // 相手が待っていて、自分が後から来た場合は相手のルームへ入る。
-    // 自分の方が先に待っていた場合はそのまま待ち続け、相手が入ってくる。
-    if (other && (!mine || mine.createdAt > other.createdAt)) {
-      if (mine) rooms.delete(mine.code);
-      for (const [code, room] of rooms) {
-        if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
-      }
-      other.guestTokenHash = tokenHash;
-      other.guestName = cleanText(args.name, "ゲスト", 12);
-      other.guestDeckType = deck.deckType;
-      other.guestDeckLabel = deck.deckLabel;
-      other.guestDeckIds = deck.ids;
-      other.guestCustomCards = deck.customCards;
-      other.guestSeenAt = now;
-      other.status = "playing";
-      other.state = startState(other);
-      touch(other);
-      return roomResult(other, 1);
-    }
-    if (mine) {
-      mine.hostName = cleanText(args.name, "ホスト", 12);
-      mine.hostDeckType = deck.deckType;
-      mine.hostDeckLabel = deck.deckLabel;
-      mine.hostDeckIds = deck.ids;
-      mine.hostCustomCards = deck.customCards;
-      mine.hostSeenAt = now;
-      touch(mine);
-      return roomResult(mine, 0);
-    }
-    for (const [code, room] of rooms) {
-      if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
-    }
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const code = newCode();
-      if (rooms.has(code)) continue;
-      const room = {
-        code, status: "waiting", matchKind: "random",
-        hostTokenHash: tokenHash, guestTokenHash: null,
-        hostName: cleanText(args.name, "ホスト", 12), guestName: null,
-        hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
-        hostCustomCards: deck.customCards,
-        guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
-        state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
-        createdAt: now, updatedAt: now,
-      };
-      rooms.set(code, room);
-      saveData();
-      return roomResult(room, 0);
-    }
-    return emptyResult("マッチングを開始できませんでした。もう一度お試しください");
+    if (args.deck && args.deck.deckType === "draft") return emptyResult("ドラフトデッキはランダムマッチでは使えません");
+    return matchmake(args, "random");
+  },
+
+  draftMatch(args) {
+    if (!args.deck || args.deck.deckType !== "draft") return emptyResult("ドラフトマッチにはドラフトデッキが必要です");
+    return matchmake(args, "draft");
   },
 
   joinRoom(args) {
@@ -414,7 +437,7 @@ const actions = {
     const tokenHash = hashToken(args.token);
     const seat = seatOf(room, tokenHash);
     if (seat !== null) return roomResult(room, seat); // 再参加・復帰
-    if (room.matchKind === "random") return emptyResult("そのコードのルームが見つかりません");
+    if (room.matchKind !== "code") return emptyResult("そのコードのルームが見つかりません");
     if (room.status !== "waiting" || room.guestTokenHash) return emptyResult("このルームはすでに満員です");
     const deck = resolveDeck(args.deck);
     if (deck.error) return emptyResult(deck.error);
@@ -439,7 +462,7 @@ const actions = {
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     touchPresence(room, seat);
     // ランダムマッチ待機中は生存確認として更新時刻を進める（離脱した待ちを掃除するため）
-    if (room.status === "waiting" && room.matchKind === "random" && seat === 0
+    if (room.status === "waiting" && room.matchKind !== "code" && seat === 0
       && Date.now() - room.updatedAt > 20000) {
       room.updatedAt = Date.now();
       saveData();
