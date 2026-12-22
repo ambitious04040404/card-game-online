@@ -219,41 +219,6 @@ exports.CARDS = {
         "atk": 1,
         "hp": 2
     },
-    "mofumofu": {
-        "name": "もふもふ獣",
-        "type": "unit",
-        "cost": 3,
-        "atk": 2,
-        "hp": 2
-    },
-    "yume-no-koju": {
-        "name": "夢の子獣",
-        "type": "unit",
-        "cost": 1,
-        "atk": 1,
-        "hp": 1
-    },
-    "yami-mofu": {
-        "name": "闇のもふもふ",
-        "type": "unit",
-        "cost": 2,
-        "atk": 2,
-        "hp": 1
-    },
-    "sora-kojudan": {
-        "name": "空の子獣団",
-        "type": "unit",
-        "cost": 4,
-        "atk": 3,
-        "hp": 2
-    },
-    "nuigurumi": {
-        "name": "ぬいぐるみ獣",
-        "type": "unit",
-        "cost": 3,
-        "atk": 1,
-        "hp": 3
-    },
     "hoshikuzu-miko": {
         "name": "星屑の巫女",
         "type": "unit",
@@ -440,11 +405,6 @@ exports.FLAVOR_TEXTS = {
     "enryu": "炎竜の吐息は岩をも溶かす。近づくなら、覚悟を決めてから。",
     "kawabe-no-tatemochi": "川辺に立つ盾持ち。渡し船が通るまで、誰もここを越えられない。",
     "nonbiri-hitsujikai": "羊たちとのんびり歩く羊飼い。気づいたら戦場の真ん中にいたが、誰もどかせない。",
-    "mofumofu": "もふもふの毛並みは、触ると幸せになれると評判。",
-    "yume-no-koju": "夢の中で出会った子獣。目覚めても、そばにいてくれた。",
-    "yami-mofu": "暗闇でもふもふしている。怖いのか可愛いのか、意見が分かれる。",
-    "sora-kojudan": "空を駆ける子獣たち。雲の上では、誰も彼らに追いつけない。",
-    "nuigurumi": "誰かが大切にしていたぬいぐるみ。今も誰かを守りたくて、立ち上がる。",
     "hoshikuzu-miko": "星屑を集めて占う巫女。今日の運勢は、たぶん大吉。",
     "kage-okami": "影から影へ。気づいた時には、もう後ろにいる。",
     "jomon-eihei": "門番の仕事は退屈だが、城の朝は彼の一声から始まる。",
@@ -632,28 +592,6 @@ exports.DECK_RECIPES = {
         "kodai-kyoryu": 1,
         "shuen": 2
     },
-    "mofumofu": {
-        "yume-no-koju": 3,
-        "mori-koyosei": 1,
-        "nonbiri-hitsujikai": 3,
-        "yami-mofu": 3,
-        "mori-shugohei": 2,
-        "udon": 3,
-        "hono-no-ya": 1,
-        "soukan-no-kaze": 1,
-        "kawabe-no-tatemochi": 3,
-        "mofumofu": 3,
-        "nuigurumi": 3,
-        "minarai-kenshi": 1,
-        "tate-minarai": 2,
-        "kaen-hosha": 1,
-        "sora-kojudan": 3,
-        "shugo-kishi": 2,
-        "jujin-senshi": 2,
-        "ogon": 1,
-        "seiryu": 1,
-        "kodai-kyoryu": 1
-    },
 };
 exports.DECK_TYPES = [
     {
@@ -698,10 +636,4 @@ exports.DECK_TYPES = [
         "desc": "最強CPU向け・決戦の覇竜3枚",
         "note": "最強CPUが使う用に作った、決戦の覇竜3枚を主役にしたデッキ（ユニット26枚＋呪文14枚）。壁と除去・ドロー呪文で決戦状態まで耐え、「送還の風」でガードをどかして覇竜の連撃を通します。挑戦モードの最終段階で最強CPUが使います（自分で使ってもよいです）。"
     },
-    {
-        "id": "mofumofu",
-        "label": "もふもふデッキ",
-        "desc": "可愛さ優先・うどん3枚",
-        "note": "のんびり羊飼い・川辺の盾持ち・もふもふ系が中心の可愛さ優先デッキ。「うどん」で回復とドローをしながら中盤を制する、中速の戦い方が得意です。"
-    }
 ];
