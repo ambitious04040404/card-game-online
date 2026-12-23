@@ -529,7 +529,7 @@ function castSpell(s, p, card, targetUids) {
                 causes.set(u.uid, cause);
             }
             const before = pl.energy;
-            gainEnergy(pl, victims.length);
+            gainEnergy(pl, Math.min(3, victims.length));
             log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell", { toUids: victims.map((u) => u.uid) });
             break;
         }
@@ -1035,7 +1035,7 @@ function viewFor(s, seat) {
     });
     return {
         ...s, players,
-        log: s.log.map((line) => ({ ...line, text: hideOppDeck(line.text) })),
+        log: s.log.slice(-160).map((line) => ({ ...line, text: hideOppDeck(line.text) })),
         lastEvent: hideOppDeck(s.lastEvent),
         logSeq: s.logSeq ?? s.log.length,
         pending: s.pending ? { ...s.pending } : null,
