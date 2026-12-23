@@ -430,6 +430,22 @@ exports.FLAVOR_TEXTS = {
 };
 exports.NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "kawabe-no-tatemochi", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
 exports.DECK_RECIPES = {
+    // スタートデッキ2種：初めての人向けに、コスト分布をほぼそろえて
+    // APとLPを逆向きにした対決用レシピ（テスト版と同一・各40枚）。
+    // 「守りの騎士団」の3コストAP1/LP3は、オンライン版では川辺の盾持ちで構成する
+    "starterAttack": {
+        "mori-koyosei": 3, "koyosei-no-mure": 1, "jomon-eihei": 3, "totsugekihei": 3,
+        "hono-no-ya": 3, "soukan-no-kaze": 1, "ono-senshi": 3, "minarai-kenshi": 3,
+        "sokenshi": 3, "shugo-kishi": 3, "kaen-hosha": 2, "raigeki": 2,
+        "hono-majutsushi": 3, "jujin-senshi": 3, "ogon": 3, "enryu": 1,
+    },
+    "starterDefense": {
+        "mori-koyosei": 3, "koyosei-no-mure": 1, "jomon-eihei": 3, "mori-shugohei": 3,
+        "hono-no-ya": 2, "udon": 1, "soukan-no-kaze": 1, "kawabe-no-tatemochi": 3,
+        "tate-minarai": 3, "otaate-kishi": 3, "shugo-kishi": 3, "kaen-hosha": 1,
+        "raigeki": 2, "treant": 3, "teppeki": 3, "ogon": 3, "seiryu": 1,
+        "reimei-no-tenshou-kishi": 1,
+    },
     "aggro": {
         "hoshikuzu-miko": 3,
         "mori-koyosei": 3,
@@ -594,6 +610,18 @@ exports.DECK_RECIPES = {
     },
 };
 exports.DECK_TYPES = [
+    {
+        "id": "starterAttack",
+        "label": "攻めの騎士団",
+        "desc": "高APで砦を攻める",
+        "note": "まずはこのデッキ同士で遊ぼう、のスタートデッキ。APの高いユニットで前衛を押し上げ、砦を壊して決戦状態へ持ち込みます。「炎の矢」と「火炎放射」で道を開き、「炎竜」で締めます。アタックとガードの駆け引きを覚えたい人におすすめです。相手は「守りの騎士団」がおすすめで、CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
+    },
+    {
+        "id": "starterDefense",
+        "label": "守りの騎士団",
+        "desc": "高LPで受けて反撃",
+        "note": "まずはこのデッキ同士で遊ぼう、のスタートデッキ。LPの高いユニットと「うどん」で攻めを受け止め、盤面を残して反撃します。終盤は「聖竜」と、【自傷-3】を持ち、決戦状態・最終決戦状態のとき【連撃】を得る「決戦の覇竜」が切り札です。ガードと迎撃を覚えたい人におすすめです。相手は「攻めの騎士団」がおすすめで、CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
+    },
     {
         "id": "aggro",
         "label": "アグロ",
