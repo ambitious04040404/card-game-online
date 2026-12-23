@@ -21,7 +21,7 @@ const DATA_FILE = process.env.DATA_FILE === "off"
   ? null
   : (process.env.DATA_FILE || path.join(__dirname, "data.json"));
 const ROOM_TTL_MS = 7 * 24 * 3600 * 1000;
-const MAX_BODY = 8 * 1024 * 1024; // カスタムカードのイラスト(data URL)を含むため
+const MAX_BODY = 16 * 1024 * 1024; // レシピ画像の読み取り（base64で最大約8MB）を含むため
 /** 相手の接続がこの時間確認できなければ、不戦勝を請求できる */
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
 
@@ -544,6 +544,35 @@ const actions = {
     rooms.delete(room.code);
     saveData();
     return { ok: true, error: null };
+  },
+
+  // 「デッキ一括表示」画像からレシピをコピーする機能の受け口。
+  // オンライン版スペースでは Muse の推論（ctx.inference）で画像を
+  // 読み取るが、公開版（Render単体サーバー）には推論APIもAPIキーも
+  // 無いため、ここでは読み取り自体は行えない。受け口だけ用意し、
+  // クライアントが想定する形（ok/error/deckName/counts/unmatched/
+  // converted/total）で理由を返して、画面にそのまま表示させる。
+  // 将来APIキーを環境変数で渡せるようになったら、ここで外部の
+  // 画像読み取りAPIを呼んで counts 等を返す形に差し替える。
+  readDeckRecipeImage(args) {
+    const image = args && args.image;
+    const valid = image
+      && typeof image.dataBase64 === "string"
+      && image.dataBase64.length >= 1
+      && image.dataBase64.length <= 12_000_000
+      && (image.mimeType === "image/jpeg" || image.mimeType === "image/png");
+    if (!valid) {
+      return {
+        ok: false,
+        error: "画像を読み取れませんでした。PNGやJPEGの、レシピ全体が写った画像を選んでください。",
+        deckName: null, counts: {}, unmatched: [], converted: [], total: 0,
+      };
+    }
+    return {
+      ok: false,
+      error: "公開版では画像からのレシピ読み取りは使えません。デッキ編成で手作業で組むか、オンライン版で読み取ってください。",
+      deckName: null, counts: {}, unmatched: [], converted: [], total: 0,
+    };
   },
 
   listDecks(args) {

@@ -228,9 +228,8 @@ function validateDeckIds(ids, customCards) {
 }
 /**
  * ドラフト（2ピック）で組んだデッキの検証。
- * オンライン対戦へ将来つなぐための下地で、画面の入口はまだない。
- * ピックでは同名が重なるため同名上限は設けず、枚数は最終仕様が
- * 決まるまで 20〜40 枚の範囲を受け付ける。トークンと未知カードは不可。
+ * CPU連戦と同じ30枚ちょうど・同名最大3枚で、トークン・カスタム・
+ * 未知カードは不可。オンラインでも両者が同じ条件で組んだデッキ同士になる。
  */
 function validateDraftDeckIds(ids) {
     if (ids.length !== 30)
@@ -1035,6 +1034,8 @@ function viewFor(s, seat) {
     });
     return {
         ...s, players,
+        // 通信・描画を軽くするため、返すログは直近160行まで
+        // （状態内のログ自体は従来どおり上限300行で保持する）
         log: s.log.slice(-160).map((line) => ({ ...line, text: hideOppDeck(line.text) })),
         lastEvent: hideOppDeck(s.lastEvent),
         logSeq: s.logSeq ?? s.log.length,
