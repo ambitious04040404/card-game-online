@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DECK_TYPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.DECK_RECIPES = exports.CARDS = void 0;
+exports.DECK_TYPES = exports.SHUEN_MANA_RECOVERY_MAX = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.DECK_RECIPES = exports.CARDS = void 0;
 exports.defOf = defOf;
 exports.cardName = cardName;
 exports.spellEffectId = spellEffectId;
@@ -38,6 +38,7 @@ Object.defineProperty(exports, "CARDS", { enumerable: true, get: function () { r
 Object.defineProperty(exports, "DECK_RECIPES", { enumerable: true, get: function () { return cards_1.DECK_RECIPES; } });
 Object.defineProperty(exports, "FLAVOR_TEXTS", { enumerable: true, get: function () { return cards_1.FLAVOR_TEXTS; } });
 Object.defineProperty(exports, "NORMAL_DECK", { enumerable: true, get: function () { return cards_1.NORMAL_DECK; } });
+Object.defineProperty(exports, "SHUEN_MANA_RECOVERY_MAX", { enumerable: true, get: function () { return cards_1.SHUEN_MANA_RECOVERY_MAX; } });
 var cards_2 = require("./cards");
 Object.defineProperty(exports, "DECK_TYPES", { enumerable: true, get: function () { return cards_2.DECK_TYPES; } });
 function defOf(s, id) {
@@ -528,7 +529,7 @@ function castSpell(s, p, card, targetUids) {
                 causes.set(u.uid, cause);
             }
             const before = pl.energy;
-            gainEnergy(pl, Math.min(2, victims.length));
+            gainEnergy(pl, Math.min(cards_1.SHUEN_MANA_RECOVERY_MAX, victims.length));
             log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell", { toUids: victims.map((u) => u.uid) });
             break;
         }

@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.CARDS = void 0;
+exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.CARDS = exports.SHUEN_MANA_RECOVERY_MAX = void 0;
+/** 終焉の光のマナ回復上限（効果文・処理・CPU判断で共有） */
+exports.SHUEN_MANA_RECOVERY_MAX = 2;
 exports.CARDS = {
     "mori-koyosei": {
         "name": "森の小妖精",
@@ -367,7 +369,7 @@ exports.CARDS = {
         "name": "終焉の光",
         "type": "spell",
         "cost": 9,
-        "effect": "相手の前衛・後衛を問わず、すべてのユニットを破壊する。破壊したユニット1体につき、自分のマナを1回復する（最大2回復。マナの上限は10）"
+        "effect": `相手の前衛・後衛を問わず、すべてのユニットを破壊する。破壊したユニット1体につき、自分のマナを1回復する（最大${exports.SHUEN_MANA_RECOVERY_MAX}回復。マナの上限は10）`
     }
 };
 /* フレーバーテキスト（全カード分。カード詳細の効果欄の下に表示する。
@@ -608,6 +610,25 @@ exports.DECK_RECIPES = {
         "dragon-breath": 2,
         "shuen": 3,
     },
+    // 妖精アグロ：旧・アグロ改。「小妖精の群れ」3枚で頭数を作り、
+    // 「送還の風」「冷凍アイス」でガードをどけ、「ドラゴンブレス」
+    // 「終焉の光」で盤面を取り返す中速寄りのアグロ（ユニット23＋呪文17）
+    "fairyAggro": {
+        "mori-koyosei": 3,
+        "hoshikuzu-miko": 3,
+        "goyoku-na-shukuen": 3,
+        "koyosei-no-mure": 3,
+        "soukan-no-kaze": 3,
+        "reito-ice": 3,
+        "minarai-kenshi": 3,
+        "kogen-yagyu": 3,
+        "ono-senshi": 3,
+        "iyashi-miko": 3,
+        "sokenshi": 3,
+        "ryu-kihei": 2,
+        "dragon-breath": 2,
+        "shuen": 3,
+    },
     "haryu": {
         "jomon-eihei": 3,
         "mori-shugohei": 2,
@@ -687,6 +708,12 @@ exports.DECK_TYPES = [
         "label": "全体除去テンポ",
         "desc": "全体除去7枚・呪文23枚のテンポ型",
         "note": "「呪文テンポ」から双剣士1枚・竜騎兵1枚・獣人戦士2枚を切り、火炎放射2枚・ドラゴンブレス1枚・終焉の光1枚を追加した全体除去増量型（ユニット17枚＋呪文23枚）。「炎の矢」3枚・「送還の風」3枚・「冷凍アイス」2枚・「強欲な祝宴」3枚でテンポと手札を稼ぎ、火炎放射2枚・ドラゴンブレス2枚・終焉の光3枚で盤面を何度も返してから「黄金騎士団長」で締めます。盤面で戦う力は「呪文テンポ」より弱く、試合は少し長めです。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
+    },
+    {
+        "id": "fairyAggro",
+        "label": "妖精アグロ",
+        "desc": "小妖精の群れ3枚・全体除去5枚",
+        "note": "低コストユニットと「小妖精の群れ」3枚で頭数を作って攻め、「送還の風」3枚と「冷凍アイス」3枚でガードをどけて砦を落とす中速寄りのアグロ（ユニット23枚＋呪文17枚）。盤面を返されたら「ドラゴンブレス」2枚と「終焉の光」3枚で取り返し、「強欲な祝宴」3枚で手札を補充します。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
     },
     {
         "id": "haryu",
