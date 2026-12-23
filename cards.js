@@ -251,8 +251,8 @@ exports.CARDS = {
         "name": "癒しの巫女",
         "type": "unit",
         "cost": 3,
-        "atk": 1,
-        "hp": 3
+        "atk": 3,
+        "hp": 1
     },
     "ryu-kihei": {
         "name": "竜騎兵",
