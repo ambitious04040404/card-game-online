@@ -1,8 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.CARDS = exports.SHUEN_MANA_RECOVERY_MAX = void 0;
-/** 終焉の光のマナ回復上限（効果文・処理・CPU判断で共有） */
-exports.SHUEN_MANA_RECOVERY_MAX = 2;
+exports.DECK_TYPES = exports.DECK_RECIPES = exports.NORMAL_DECK = exports.FLAVOR_TEXTS = exports.CARDS = void 0;
 exports.CARDS = {
     "mori-koyosei": {
         "name": "森の小妖精",
@@ -369,7 +367,7 @@ exports.CARDS = {
         "name": "終焉の光",
         "type": "spell",
         "cost": 9,
-        "effect": `相手の前衛・後衛を問わず、すべてのユニットを破壊する。破壊したユニット1体につき、自分のマナを1回復する（最大${exports.SHUEN_MANA_RECOVERY_MAX}回復。マナの上限は10）`
+        "effect": "相手の前衛・後衛を問わず、すべてのユニットを破壊する"
     }
 };
 /* フレーバーテキスト（全カード分。カード詳細の効果欄の下に表示する。
