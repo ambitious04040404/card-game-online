@@ -233,12 +233,16 @@ function validateDeckIds(ids, customCards) {
  * 決まるまで 20〜40 枚の範囲を受け付ける。トークンと未知カードは不可。
  */
 function validateDraftDeckIds(ids) {
-    if (ids.length < 20 || ids.length > 40)
-        return "ドラフトデッキは20〜40枚にしてください";
+    if (ids.length !== 30)
+        return "2ピックデッキは30枚ちょうどにしてください";
+    const counts = new Map();
     for (const id of ids) {
         const c = cards_1.CARDS[id];
-        if (!c || c.token)
+        if (!c || c.token || c.custom)
             return "使えないカードが含まれています";
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+        if ((counts.get(id) ?? 0) > 3)
+            return "同じカードは最大3枚までです";
     }
     return null;
 }

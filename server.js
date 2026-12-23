@@ -91,7 +91,7 @@ function resolveDeck(deck) {
   const deckType = cleanText(deck.deckType, "", 40);
   const deckLabel = cleanText(deck.deckLabel, "デッキ", 30);
   if (!deckType) return { error: "デッキが指定されていません" };
-  // ドラフト（2ピック）デッキ。将来のオンライン対戦用の下地で画面の入口はまだない
+  // ドラフト（2ピック）デッキ。CPU連戦と同じ30枚ちょうど・同名最大3枚で検証する
   if (deckType === "draft") {
     const ids = Array.isArray(deck.deckIds)
       ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
@@ -126,6 +126,11 @@ function opponentIdleMs(room, seat) {
   const since = seen ?? room.updatedAt;
   return Math.max(0, Date.now() - since);
 }
+function isDraftRoom(room) {
+  return room.matchKind === "draft"
+    || room.hostDeckType === "draft"
+    || room.guestDeckType === "draft";
+}
 function roomResult(room, seat, error = null) {
   const idleMs = seat !== null ? opponentIdleMs(room, seat) : null;
   return {
@@ -135,6 +140,7 @@ function roomResult(room, seat, error = null) {
     seat,
     status: room.status,
     matchKind: room.matchKind || "code",
+    isDraft: isDraftRoom(room),
     version: room.version,
     hostName: room.hostName,
     guestName: room.guestName,
@@ -150,7 +156,7 @@ function roomResult(room, seat, error = null) {
 }
 function emptyResult(error) {
   return {
-    ok: false, error, code: null, seat: null, status: null, matchKind: null, version: 0,
+    ok: false, error, code: null, seat: null, status: null, matchKind: null, isDraft: false, version: 0,
     hostName: null, guestName: null, rematchMine: false, rematchTheirs: false,
     opponentIdleSec: null, disconnectClaimInSec: null, view: null,
   };
@@ -283,7 +289,7 @@ function mergeChallengeState(a, b) {
 }
 
 // 待機列マッチング。kind ごとに待機列を分ける（random と draft が混ざらない）。
-// draft は2ピック等のドラフトデッキ同士の将来用で、画面の入口はまだない。
+// draft は2ピックで組んだ30枚デッキ同士専用のランダムマッチ。
 function matchmake(args, kind) {
 if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
 const deck = resolveDeck(args.deck);
@@ -391,12 +397,12 @@ const actions = {
   },
 
   randomMatch(args) {
-    if (args.deck && args.deck.deckType === "draft") return emptyResult("ドラフトデッキはランダムマッチでは使えません");
+    if (args.deck && args.deck.deckType === "draft") return emptyResult("2ピックデッキは通常のランダムマッチでは使えません。2ピック専用のランダムマッチを使ってください");
     return matchmake(args, "random");
   },
 
   draftMatch(args) {
-    if (!args.deck || args.deck.deckType !== "draft") return emptyResult("ドラフトマッチにはドラフトデッキが必要です");
+    if (!args.deck || args.deck.deckType !== "draft") return emptyResult("2ピックのランダムマッチには、2ピックで組んだデッキが必要です");
     return matchmake(args, "draft");
   },
 
@@ -411,6 +417,14 @@ const actions = {
     if (room.status !== "waiting" || room.guestTokenHash) return emptyResult("このルームはすでに満員です");
     const deck = resolveDeck(args.deck);
     if (deck.error) return emptyResult(deck.error);
+    const hostIsDraft = room.hostDeckType === "draft";
+    const guestIsDraft = args.deck.deckType === "draft";
+    if (hostIsDraft && !guestIsDraft) {
+      return emptyResult("このコードは2ピック対戦用です。バトルの「2ピック」→「オンラインで対戦」でデッキを作ってから参加してください");
+    }
+    if (!hostIsDraft && guestIsDraft) {
+      return emptyResult("このコードは通常デッキ同士の対戦用です。2ピックデッキでは参加できません");
+    }
     room.guestTokenHash = tokenHash;
     room.guestName = cleanText(args.name, "ゲスト", 12);
     room.guestDeckType = deck.deckType;
@@ -496,6 +510,12 @@ const actions = {
     if (args.deck) {
       const deck = resolveDeck(args.deck);
       if (deck.error) return roomResult(room, seat, deck.error);
+      if (isDraftRoom(room) && args.deck.deckType !== "draft") {
+        return roomResult(room, seat, "2ピック対戦の再戦では、同じデッキか、新しく2ピックしたデッキを使ってください");
+      }
+      if (!isDraftRoom(room) && args.deck.deckType === "draft") {
+        return roomResult(room, seat, "通常デッキ同士の対戦では、2ピックデッキで再戦できません");
+      }
       if (seat === 0) {
         room.hostDeckType = deck.deckType; room.hostDeckLabel = deck.deckLabel;
         room.hostDeckIds = deck.ids; room.hostCustomCards = deck.customCards;
