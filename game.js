@@ -528,7 +528,7 @@ function castSpell(s, p, card, targetUids) {
                 causes.set(u.uid, cause);
             }
             const before = pl.energy;
-            gainEnergy(pl, Math.min(3, victims.length));
+            gainEnergy(pl, Math.min(2, victims.length));
             log(s, `相手のユニット${victims.length}体をすべて破壊し、マナを${pl.energy - before}回復（現在${pl.energy}）`, "spell", { toUids: victims.map((u) => u.uid) });
             break;
         }
