@@ -580,12 +580,16 @@ const actions = {
     const now = Date.now();
     if (args.id) {
       const deck = customDecks.get(String(args.id));
-      if (!deck || deck.ownerHash !== ownerHash) return { ok: false, error: "保存済みデッキが見つかりません", id: null };
-      deck.name = name;
-      deck.counts = counts;
-      deck.updatedAt = now;
-      saveData();
-      return { ok: true, error: null, id: deck.id };
+      if (deck && deck.ownerHash === ownerHash) {
+        deck.name = name;
+        deck.counts = counts;
+        deck.updatedAt = now;
+        saveData();
+        return { ok: true, error: null, id: deck.id };
+      }
+      // サーバー側に無いデッキ（ブラウザ内にだけ残っていたもの等）の
+      // 上書き保存は、下の新規保存に落として保存し直す。クライアント側で
+      // 編集前のコピーを消すので、デッキが二重になることはない。
     }
     const mine = [...customDecks.values()].filter((d) => d.ownerHash === ownerHash);
     if (mine.length >= 50) return { ok: false, error: "カスタムデッキは最大50個までです", id: null };
