@@ -34,24 +34,6 @@ const customDecks = new Map();
 const customCards = new Map();
 /** @type {Map<string, object>} ownerHash -> 挑戦モードの記録 {tempo,strongest,haryu} */
 const challengeRecords = new Map();
-/** いま遊んでいる人数：tokenHash -> {activity, lastSeenAt}（保存はしない） */
-const presences = new Map();
-const PRESENCE_WINDOW_MS = 45_000;
-const PRESENCE_ACTIVITIES = new Set([
-  "menu", "lobby", "waiting", "online_battle", "cpu_battle", "tutorial",
-]);
-function presenceCounts() {
-  const cutoff = Date.now() - PRESENCE_WINDOW_MS;
-  let online = 0, battling = 0, waiting = 0;
-  for (const rec of presences.values()) {
-    if (rec.lastSeenAt < cutoff) continue;
-    online++;
-    if (rec.activity === "online_battle" || rec.activity === "cpu_battle") battling++;
-    if (rec.activity === "waiting") waiting++;
-  }
-  return { online, battling, waiting };
-}
-
 function loadData() {
   if (!DATA_FILE) return;
   try {
@@ -374,18 +356,6 @@ return emptyResult("マッチングを開始できませんでした。もう一
 }
 
 const actions = {
-  heartbeatPresence(args) {
-    if (!isValidToken(args.token)) return { online: 0, battling: 0, waiting: 0 };
-    const now = Date.now();
-    const activity = PRESENCE_ACTIVITIES.has(args.activity) ? args.activity : "menu";
-    presences.set(hashToken(args.token), { activity, lastSeenAt: now });
-    // 古い生存確認は掃除する（閉じた端末が残り続けないように）
-    for (const [hash, rec] of presences) {
-      if (now - rec.lastSeenAt > 10 * 60_000) presences.delete(hash);
-    }
-    return presenceCounts();
-  },
-
   createRoom(args) {
     if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
     const deck = resolveDeck(args.deck);
@@ -721,7 +691,7 @@ function serveStatic(req, res, urlPath) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   if (url.pathname === "/healthz") {
-    sendJson(res, 200, { ok: true, rooms: rooms.size, online: presenceCounts().online });
+    sendJson(res, 200, { ok: true, rooms: rooms.size });
     return;
   }
   if (url.pathname === "/actions") {
