@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.101 カード定義（オンライン版から同期）
+// サティスファクションバトル Ver1.3.102 カード定義（オンライン版から同期）
 var CARDS = {
   "mori-koyosei": {
     name: "森の小妖精",
@@ -507,7 +507,7 @@ var DECK_RECIPES = {
     "ono-senshi": 3,
     "minarai-kenshi": 1,
     kyosenshi: 3,
-    "dragon-breath": 1
+    shuen: 1
   },
   midrange: {
     "hoshikuzu-miko": 2,
@@ -517,7 +517,9 @@ var DECK_RECIPES = {
     "koyosei-no-mure": 1,
     "goyoku-na-shukuen": 3,
     "reito-ice": 1,
-    "funsai-no-ichigeki": 3,
+    "hono-no-ya": 1,
+    "funsai-no-ichigeki": 2,
+    udon: 1,
     "soukan-no-kaze": 2,
     "kogen-yagyu": 1,
     "kaen-hosha": 1,
@@ -526,7 +528,6 @@ var DECK_RECIPES = {
     "ryu-kihei": 2,
     "shugo-kishi": 2,
     "otaate-kishi": 1,
-    raigeki: 1,
     "jujin-senshi": 3,
     teppeki: 1,
     ogon: 2,
@@ -567,16 +568,16 @@ var DECK_RECIPES = {
     "mori-koyosei": 1,
     "jomon-eihei": 2,
     "mori-shugohei": 2,
-    udon: 2,
+    udon: 1,
+    "seijaku-no-kane": 2,
+    "sou-soukan-no-arashi": 2,
     "sekiheki-golem": 3,
     "tate-minarai": 2,
     "kawabe-no-tatemochi": 2,
     "jomon-shugozo": 2,
     "otaate-kishi": 2,
-    raigeki: 1,
     "kekkai-kyoseki": 1,
     teppeki: 2,
-    treant: 1,
     "dragon-breath": 2,
     ogon: 1,
     "kaminari-madoushi": 1,
@@ -586,16 +587,15 @@ var DECK_RECIPES = {
     enryu: 1,
     "kodai-kyoryu": 1,
     "reimei-no-tenshou-kishi": 3,
-    shuen: 3,
-    "soukan-no-kaze": 1
+    shuen: 3
   },
   strongest: {
     "hoshikuzu-miko": 3,
     "mori-koyosei": 3,
     totsugekihei: 3,
     "kage-okami": 3,
-    "goyoku-na-shukuen": 1,
-    "funsai-no-ichigeki": 3,
+    "goyoku-na-shukuen": 2,
+    "funsai-no-ichigeki": 2,
     "soukan-no-kaze": 1,
     "ono-senshi": 3,
     "minarai-kenshi": 3,
@@ -658,8 +658,9 @@ var DECK_RECIPES = {
     "hoshikuzu-miko": 3,
     "goyoku-na-shukuen": 3,
     "koyosei-no-mure": 3,
-    "soukan-no-kaze": 3,
-    "reito-ice": 3,
+    "soukan-no-kaze": 2,
+    "reito-ice": 2,
+    "seijaku-no-kane": 2,
     "minarai-kenshi": 3,
     "kogen-yagyu": 3,
     "ono-senshi": 3,
@@ -673,16 +674,16 @@ var DECK_RECIPES = {
     "jomon-eihei": 3,
     "mori-shugohei": 2,
     "koyosei-no-mure": 1,
-    "hono-no-ya": 2,
-    udon: 2,
     "soukan-no-kaze": 2,
     "reito-ice": 2,
+    "kaen-hosha": 1,
+    "seijaku-no-kane": 2,
+    "sou-soukan-no-arashi": 2,
     "tate-minarai": 2,
     "sekiheki-golem": 2,
     "otaate-kishi": 2,
     "shugo-kishi": 2,
     "ryu-kihei": 2,
-    raigeki: 1,
     teppeki: 2,
     hakugin: 1,
     ogon: 1,
@@ -690,8 +691,7 @@ var DECK_RECIPES = {
     seiryu: 2,
     enryu: 1,
     "reimei-no-tenshou-kishi": 3,
-    "kodai-kyoryu": 1,
-    shuen: 2
+    shuen: 3
   }
 };
 var DECK_TYPES = [
@@ -711,13 +711,13 @@ var DECK_TYPES = [
     id: "aggro",
     label: "アグロ",
     desc: "低コスト・高APで速攻",
-    note: "低コストのユニットを次々に出して、砦を最速で壊しにいく速攻デッキ。「小さき者たちの奮起」3枚で2コスト以下のユニットを底上げし、「粉砕の一撃」3枚で相手の前衛を砕き、「静寂の鐘」2枚で相手2体をアタック・ガード不可にして押し切ります。「強欲な祝宴」3枚で手札も補充します。"
+    note: "低コストのユニットを次々に出して、砦を最速で壊しにいく速攻デッキ。「小さき者たちの奮起」3枚で2コスト以下のユニットを底上げし、「粉砕の一撃」3枚で相手の前衛を砕き、「静寂の鐘」2枚で相手2体をアタック・ガード不可にして押し切ります。「強欲な祝宴」3枚で手札も補充し、盤面を返されたら「終焉の光」1枚で取り返します。"
   },
   {
     id: "midrange",
     label: "ミッドレンジ",
     desc: "1〜8コストのバランス型",
-    note: "序盤から終盤までまんべんなく戦えるバランス型。相手の前衛は「粉砕の一撃」3枚で砕き、大型は「送還の風」で、盤面が広がったら「双風の嵐」2枚でまとめて手札に戻し、「静寂の鐘」2枚で相手2体をアタック・ガード不可にして攻めに転じ、「ドラゴンブレス」でも返します。最後は「煉獄の大剣士」などの大型で締めます。攻めと守りを切り替えて戦うデッキです。"
+    note: "序盤から終盤までまんべんなく戦えるバランス型。相手の前衛は「粉砕の一撃」2枚で砕き、「炎の矢」と「うどん」も各1枚入り、大型は「送還の風」で、盤面が広がったら「双風の嵐」2枚でまとめて手札に戻し、「静寂の鐘」2枚で相手2体をアタック・ガード不可にして攻めに転じ、「ドラゴンブレス」でも返します。最後は「煉獄の大剣士」などの大型で締めます。攻めと守りを切り替えて戦うデッキです。"
   },
   {
     id: "control",
@@ -729,13 +729,13 @@ var DECK_TYPES = [
     id: "ramp",
     label: "ランプ",
     desc: "錬成で大型につなぐ",
-    note: "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「うどん」で回復とドローをしながら耐え、終盤は【自傷:3】を持ち、決戦状態・最終決戦状態で【連撃】を得る「決戦の覇竜」3枚で締めます。"
+    note: "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「静寂の鐘」2枚と「双風の嵐」2枚で相手の盤面を止め、「うどん」1枚で回復とドローをしながら耐え、終盤は【自傷:3】を持ち、決戦状態・最終決戦状態で【連撃】を得る「決戦の覇竜」3枚で締めます。"
   },
   {
     id: "strongest",
     label: "ミドルアグロ",
     desc: "アグロ改・小妖精の群れ2枚",
-    note: "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「粉砕の一撃」3枚で相手の前衛を押し切ります。"
+    note: "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「粉砕の一撃」2枚で相手の前衛を押し切り、「強欲な祝宴」2枚で手札も補充します。"
   },
   {
     id: "second-strongest",
@@ -753,13 +753,13 @@ var DECK_TYPES = [
     id: "fairyAggro",
     label: "妖精アグロ",
     desc: "小妖精の群れ3枚・全体除去5枚",
-    note: "低コストユニットと「小妖精の群れ」3枚で頭数を作って攻め、「送還の風」3枚と「冷凍アイス」3枚でガードをどけて砦を落とす中速寄りのアグロ（ユニット23枚＋呪文17枚）。盤面を返されたら「ドラゴンブレス」2枚と「終焉の光」3枚で取り返し、「強欲な祝宴」3枚で手札を補充します。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
+    note: "低コストユニットと「小妖精の群れ」3枚で頭数を作って攻め、「送還の風」2枚・「冷凍アイス」2枚・「静寂の鐘」2枚でガードをどけて砦を落とす中速寄りのアグロ（ユニット23枚＋呪文17枚）。盤面を返されたら「ドラゴンブレス」2枚と「終焉の光」3枚で取り返し、「強欲な祝宴」3枚で手札を補充します。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
   },
   {
     id: "haryu",
     label: "覇竜デッキ",
     desc: "最強CPU向け・決戦の覇竜3枚",
-    note: "最強CPUが使う用に作った、決戦の覇竜3枚を主役にしたデッキ（ユニット26枚＋呪文14枚）。壁と除去・ドロー呪文で決戦状態まで耐え、「送還の風」でガードをどかして覇竜の【連撃】を通します。挑戦モードの最終段階で最強CPUが使います（自分で使ってもよいです）。"
+    note: "最強CPUが使う用に作った、決戦の覇竜3枚を主役にしたデッキ（ユニット25枚＋呪文15枚）。壁と「火炎放射」1枚・「静寂の鐘」2枚・「双風の嵐」2枚・「ドラゴンブレス」2枚・「終焉の光」3枚の盤面処理で決戦状態まで耐え、「送還の風」でガードをどかして覇竜の【連撃】を通します。挑戦モードの最終段階で最強CPUが使います（自分で使ってもよいです）。"
   }
 ];
 export {
