@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.94 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.96 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
@@ -86,7 +86,7 @@ function eligibleGuards(s, p, excludeUid) {
   const pl = s.players[p];
   if (!pl)
     return [];
-  return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && u.uid !== excludeUid);
+  return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && !cantGuardActive(s, u, p) && u.uid !== excludeUid);
 }
 function frontBaseIndex(pl) {
   if (pl.bases[0] > 0)
@@ -102,6 +102,14 @@ function cantAttackActive(s, u, owner) {
   if (!pl)
     return false;
   return u.cantAttackTurn > pl.turnCount || u.cantAttackTurn === pl.turnCount && s.current === owner;
+}
+function cantGuardActive(s, u, owner) {
+  if (!u.cantGuardTurn)
+    return false;
+  const pl = s.players[owner];
+  if (!pl)
+    return false;
+  return u.cantGuardTurn > pl.turnCount || u.cantGuardTurn === pl.turnCount && s.current === owner;
 }
 function maxAttacks(s, u) {
   const def = defOf(s, u.id);
@@ -316,6 +324,8 @@ function startTurn(s, p) {
   for (const u of pl.front.concat(pl.back)) {
     if (u.cantAttackTurn && u.cantAttackTurn < pl.turnCount)
       u.cantAttackTurn = 0;
+    if (u.cantGuardTurn && u.cantGuardTurn < pl.turnCount)
+      u.cantGuardTurn = 0;
   }
   for (const q of [0, 1])
     for (const u of s.players[q].front)
@@ -366,6 +376,8 @@ function spellTargetUids(s, p, spellId) {
       return { needsTarget: true, multi: 2, uids: all(op) };
     case "reito-ice":
       return { needsTarget: true, multi: 1, uids: all(op) };
+    case "seijaku-no-kane":
+      return { needsTarget: true, multi: 2, uids: all(op) };
     default:
       return { needsTarget: false, multi: 0, uids: [] };
   }
@@ -533,6 +545,14 @@ function castSpell(s, p, card, targetUids) {
       op.counterGuaranteed = true;
       drawCards(s, p, 1);
       log(s, `${targetDesc}は次の相手ターンにアタックできない（ガードは可能）。迎撃保証：${op.name}の迎撃フェイズに、アタックの有無に関わらず迎撃が1回発生する。1枚ドロー`, "spell");
+      break;
+    case "seijaku-no-kane":
+      for (const u of targets) {
+        u.cantAttackTurn = Math.max(u.cantAttackTurn ?? 0, op.turnCount + 1);
+        u.cantGuardTurn = Math.max(u.cantGuardTurn ?? 0, op.turnCount + 1);
+      }
+      drawCards(s, p, 1);
+      log(s, `${targetDesc}は次の相手ターンの終了までアタックできず、ガードもできない（このターンのアタックへのガードも不可）。1枚ドロー`, "spell");
       break;
     case "udon": {
       if (!targets.length)
@@ -948,8 +968,9 @@ function applyAction(s, p, action, rng = Math.random) {
       if (attacker.attacksUsed >= maxAttacks(s, attacker)) {
         return hasDecisiveOnlyDoubleAttack(s, attacker) && !isAccelerated(s) ? "このユニットはアタック済みです（連撃は決戦状態・最終決戦状態のときだけ有効です）" : "このユニットはアタック済みです";
       }
-      if (cantAttackActive(s, attacker, p))
-        return "冷凍アイスにより、このターンはアタックできません";
+      if (cantAttackActive(s, attacker, p)) {
+        return cantGuardActive(s, attacker, p) ? "静寂の鐘により、次の相手ターンの終了までアタックもガードもできません" : "冷凍アイスにより、このターンはアタックできません";
+      }
       const target = action.target;
       if (attacker.token && target.kind !== "unit")
         return "トークンは砦・城をアタックできません";
@@ -1044,6 +1065,7 @@ export {
   bothBasesDown,
   canPlayReason,
   cantAttackActive,
+  cantGuardActive,
   cardName,
   castleAttackDamage,
   createGame,
