@@ -1,14 +1,14 @@
 {
   "name": "card-game-online",
-  "version": "1.3.91",
+  "version": "1.3.92",
   "private": true,
-  "description": "サティスファクションバトル オンライン対戦（ルームコード対戦・CPU対戦・挑戦モード・連勝戦・2ピック・構築戦・デッキ編成）",
-  "main": "server.js",
-  "engines": {
-    "node": ">=18"
-  },
+  "type": "module",
+  "description": "サティスファクションバトル公開版（オンライン対戦・CPU対戦・チュートリアル・デッキ編成つき）",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/smoke.mjs"
+    "test": "node --input-type=module -e \"import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { CARDS } from './cards.js'; import { createGame, deckIdsFor, energyIncome, isDecisiveManaActive } from './game.js'; const files=[]; const walk=(dir,prefix='')=>{for(const e of readdirSync(dir,{withFileTypes:true})){const p=prefix?prefix+'/'+e.name:e.name; if(e.isDirectory()) walk(dir+'/'+e.name,p); else files.push(p);}}; walk('.'); assert.deepEqual(files.sort(),['assets.json','cards.js','game.js','icons/apple-touch-icon.png','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','index.html','manifest.webmanifest','package.json','server.js','sw.js']); const pkg=JSON.parse(readFileSync('package.json','utf8')); assert.equal(pkg.version,'1.3.92'); const haryu=CARDS['reimei-no-tenshou-kishi']; assert.equal(haryu.name,'決戦の覇竜'); assert.equal(haryu.cost,7); assert.equal(haryu.atk,3); assert.equal(haryu.hp,5); const shuen=CARDS.shuen; assert.equal(shuen.name,'終焉の光'); assert.equal(shuen.cost,9); assert.equal(shuen.effect,'相手の前衛・後衛を問わず、すべてのユニットを破壊する'); assert.ok(!Object.values(CARDS).some(c=>['巨像返しの突風','猛烈な風','森の援軍（仮）','森の援軍'].includes(c.name))); const state=createGame(['A','B'],['aggro','aggro'],['アグロ','アグロ'],[deckIdsFor('aggro'),deckIdsFor('aggro')],()=>0.1,[]); state.players[1].bases=[0,0]; state.decisiveManaActive=false; state.decisiveManaPendingFor=0; state.current=0; assert.equal(isDecisiveManaActive(state),false); assert.equal(energyIncome(state,1),2); assert.equal(energyIncome(state,0),4); state.current=1; assert.equal(energyIncome(state,1),4); assert.equal(energyIncome(state,0),4); const assets=JSON.parse(readFileSync('assets.json','utf8')); const bundle=Object.entries(assets).filter(([n])=>n.endsWith('.js')).map(([,b])=>Buffer.from(b,'base64').toString('utf8')).join('\\n'); for(const phrase of ['決戦状態とは？','両砦が壊れた！','破壊された側の','収入 +2','破壊した側の','両者 収入 +4','マナ収入+4は、両砦を破壊した側の次のターン開始から両者とも始まります','破壊された側の直後のターンは+2のまま']) assert.ok(bundle.includes(phrase),phrase); for(const forbidden of ['巨像返しの突風','猛烈な風','森の援軍（仮）']) assert.ok(!bundle.includes(forbidden),forbidden); const port=18092; const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']}); let stderr=''; child.stderr.on('data',d=>stderr+=d); try{let health; for(let i=0;i<50;i++){try{const r=await fetch('http://127.0.0.1:'+port+'/healthz'); if(r.ok){health=await r.json(); break;}}catch{} await new Promise(r=>setTimeout(r,100));} assert.deepEqual(health,{ok:true,name:'サティスファクションバトル',version:'1.3.92'}); const top=await (await fetch('http://127.0.0.1:'+port+'/')).text(); assert.ok(top.includes('サティスファクションバトル')); assert.ok(top.includes('1.3.92')); const post=async(action,args)=>{const r=await fetch('http://127.0.0.1:'+port+'/actions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,args})}); assert.equal(r.status,200); return (await r.json()).data;}; const deck={deckType:'aggro',deckLabel:'アグロ',deckIds:[]}; const created=await post('createRoom',{token:'host-token-123',name:'ホスト',deck}); assert.equal(created.ok,true); assert.ok(created.code); const joined=await post('joinRoom',{token:'guest-token-123',name:'ゲスト',code:created.code,deck}); assert.equal(joined.ok,true); assert.equal(joined.status,'playing'); assert.ok(joined.view); const fetched=await post('getRoom',{token:'host-token-123',code:created.code}); assert.equal(fetched.ok,true); assert.equal(fetched.status,'playing');}finally{child.kill('SIGTERM');} if(stderr) throw new Error(stderr); console.log('Ver1.3.92 package tests passed: 12 files, AP3, mana delay, tutorial/rules text, shuen, excluded cards, server smoke');\""
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

@@ -1,135 +1,106 @@
-"use strict";
-/**
- * サティスファクションバトル オンライン対戦 — Render等に載せられる単体Nodeサーバー。
- * 依存パッケージなし（Node標準モジュールのみ）。
- * フロント（index.html + assets.json）の配信と、ルーム対戦API（POST /actions）を担当する。
- * ゲームルール本体は game.js / cards.js（src/*.ts からコンパイル）。
- */
-const http = require("node:http");
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
-const { CARDS, applyAction, applyDisconnectWin, createGame, deckIdsFor, validateDeckIds, validateDraftDeckIds, viewFor } = require("./game");
+// サティスファクションバトル公開版サーバー（Ver1.3.92）
+// オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
+// クライアントバンドル（index.html + assets.json）を配信する。
+// ルーム・カスタムデッキ・挑戦記録はプロセス内メモリに保持する。
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  CARDS,
+  applyAction,
+  applyDisconnectWin,
+  createGame,
+  deckIdsFor,
+  validateDeckIds,
+  validateDraftDeckIds,
+  viewFor,
+} from "./game.js";
 
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || "0.0.0.0";
-const PUBLIC_DIR = __dirname;
-let ASSETS={}; try{ASSETS=JSON.parse(fs.readFileSync(path.join(__dirname,"assets.json"),"utf8"));}catch{}
-// ルームとカスタムデッキの保存先。Render無料枠では再起動・再デプロイで消える。
-// DATA_FILE=off でメモリのみ（テスト用）。
-const DATA_FILE = process.env.DATA_FILE === "off"
-  ? null
-  : (process.env.DATA_FILE || path.join(__dirname, "data.json"));
-const ROOM_TTL_MS = 7 * 24 * 3600 * 1000;
-const MAX_BODY = 16 * 1024 * 1024; // レシピ画像の読み取り（base64で最大約8MB）を含むため
-/** 相手の接続がこの時間確認できなければ、不戦勝を請求できる */
+const VERSION = "1.3.92";
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
-// ---------------------------------------------------------------- state
-/** @type {Map<string, object>} code -> room */
+const indexHtml = readFileSync(join(ROOT, "index.html"));
+const manifest = readFileSync(join(ROOT, "manifest.webmanifest"));
+const serviceWorker = readFileSync(join(ROOT, "sw.js"));
+const assetData = JSON.parse(readFileSync(join(ROOT, "assets.json"), "utf8"));
+const assets = new Map(
+  Object.entries(assetData).map(([name, base64]) => [name, Buffer.from(base64, "base64")]),
+);
+const icons = new Map(
+  ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"].map((name) => [
+    name,
+    readFileSync(join(ROOT, "icons", name)),
+  ]),
+);
+
 const rooms = new Map();
-/** @type {Map<string, object>} deckId -> deck */
-const customDecks = new Map();
-/** @type {Map<string, object>} `${ownerHash}:${cardId}` -> custom card */
-const customCards = new Map();
-/** @type {Map<string, object>} ownerHash -> 挑戦モードの記録 {tempo,strongest,haryu} */
-const challengeRecords = new Map();
-function loadData() {
-  if (!DATA_FILE) return;
-  try {
-    const raw = fs.readFileSync(DATA_FILE, "utf8");
-    const data = JSON.parse(raw);
-    for (const room of data.rooms || []) rooms.set(room.code, room);
-    for (const deck of data.decks || []) customDecks.set(deck.id, deck);
-    for (const card of data.cards || []) customCards.set(`${card.ownerHash}:${card.def.id}`, card);
-    for (const rec of data.challenge || []) challengeRecords.set(rec.ownerHash, rec.state);
-    console.log(`loaded ${rooms.size} rooms, ${customDecks.size} custom decks, ${customCards.size} custom cards, ${challengeRecords.size} challenge records`);
-  } catch (err) {
-    if (err.code !== "ENOENT") console.warn("data load failed:", err.message);
-  }
-}
-let saveTimer = null;
-function saveData() {
-  if (!DATA_FILE) return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      const tmp = DATA_FILE + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify({
-        rooms: [...rooms.values()],
-        decks: [...customDecks.values()],
-        cards: [...customCards.values()],
-        challenge: [...challengeRecords.entries()].map(([ownerHash, state]) => ({ ownerHash, state })),
-      }));
-      fs.renameSync(tmp, DATA_FILE);
-    } catch (err) {
-      console.warn("data save failed:", err.message);
-    }
-  }, 100);
-}
+const customDecks = new Map(); // ownerKey -> Map(id -> deck)
+const challengeRecords = new Map(); // ownerKey -> state
 
-// ---------------------------------------------------------------- helpers
-function hashToken(token) {
-  return crypto.createHash("sha256").update(String(token)).digest("hex");
-}
-function isValidToken(t) {
-  return typeof t === "string" && t.length >= 8 && t.length <= 80;
-}
-function cleanText(v, fallback, max) {
-  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
-  return s || fallback;
-}
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 function newCode() {
   let code = "";
-  for (let i = 0; i < 6; i++) code += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+  for (let i = 0; i < 6; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
   return code;
 }
-// オンライン版ではカスタムカードは作れず、デッキにも入れられない。
-function resolveDeck(deck) {
-  if (!deck || typeof deck !== "object") return { error: "デッキが指定されていません" };
-  const deckType = cleanText(deck.deckType, "", 40);
-  const deckLabel = cleanText(deck.deckLabel, "デッキ", 30);
-  if (!deckType) return { error: "デッキが指定されていません" };
-  // ドラフト（2ピック）デッキ。CPU連戦と同じ30枚ちょうど・同名最大3枚で検証する
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function validToken(value) {
+  return typeof value === "string" && value.length >= 8 && value.length <= 80;
+}
+function cleanName(name, fallback) {
+  if (typeof name !== "string") return fallback;
+  return name.replace(/\s+/g, " ").trim().slice(0, 12) || fallback;
+}
+function resolveDeck(input) {
+  if (!isObject(input)) return { error: "デッキ情報が不正です" };
+  const deckType = input.deckType;
+  const deckLabel = input.deckLabel;
+  const deckIds = input.deckIds;
+  const customCards = input.customCards;
+  if (typeof deckType !== "string" || deckType.length < 1 || deckType.length > 40) {
+    return { error: "デッキ情報が不正です" };
+  }
+  if (typeof deckLabel !== "string" || !deckLabel.trim() || deckLabel.trim().length > 30) {
+    return { error: "デッキ情報が不正です" };
+  }
+  if (!Array.isArray(deckIds) || deckIds.length > 40 || deckIds.some((id) => typeof id !== "string" || id.length > 60)) {
+    return { error: "デッキ情報が不正です" };
+  }
+  if (customCards !== undefined && !Array.isArray(customCards)) {
+    return { error: "デッキ情報が不正です" };
+  }
   if (deckType === "draft") {
-    const ids = Array.isArray(deck.deckIds)
-      ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
-    if (Array.isArray(deck.customCards) && deck.customCards.length > 0) {
-      return { error: "カスタムカードはオンライン版では使えません" };
-    }
-    const err = validateDraftDeckIds(ids);
-    if (err) return { error: err };
-    return { deckType, deckLabel, ids, customCards: [] };
+    if ((customCards?.length ?? 0) > 0) return { error: "カスタムカードはオンライン版では使えません" };
+    const err = validateDraftDeckIds(deckIds);
+    return err ? { error: err } : { ids: deckIds.slice() };
   }
   if (deckType === "custom") {
-    const ids = Array.isArray(deck.deckIds)
-      ? deck.deckIds.filter((x) => typeof x === "string" && x.length <= 60).slice(0, 40) : [];
-    if ((Array.isArray(deck.customCards) && deck.customCards.length > 0) || ids.some((id) => !CARDS[id])) {
+    if ((customCards?.length ?? 0) > 0 || deckIds.some((id) => !CARDS[id])) {
       return { error: "カスタムカード入りのデッキはオンライン版では使えません。デッキ編成で直してください" };
     }
-    const err = validateDeckIds(ids);
-    if (err) return { error: err };
-    return { deckType, deckLabel, ids, customCards: [] };
+    const err = validateDeckIds(deckIds);
+    return err ? { error: err } : { ids: deckIds.slice() };
   }
-  return { deckType, deckLabel, ids: deckIdsFor(deckType), customCards: [] };
+  return { ids: deckIdsFor(deckType) };
 }
-function seatOf(room, tokenHash) {
-  if (room.hostTokenHash === tokenHash) return 0;
-  if (room.guestTokenHash && room.guestTokenHash === tokenHash) return 1;
+function seatOf(room, token) {
+  if (room.hostToken === token) return 0;
+  if (room.guestToken && room.guestToken === token) return 1;
   return null;
+}
+function isDraftRoom(room) {
+  return room.matchKind === "draft" || room.hostDeckType === "draft" || room.guestDeckType === "draft";
 }
 function opponentIdleMs(room, seat) {
   if (room.status !== "playing") return null;
   const seen = seat === 0 ? room.guestSeenAt : room.hostSeenAt;
-  // 接続時刻が無い旧ルームは最終更新時刻から数える
-  const since = seen ?? room.updatedAt;
-  return Math.max(0, Date.now() - since);
-}
-function isDraftRoom(room) {
-  return room.matchKind === "draft"
-    || room.hostDeckType === "draft"
-    || room.guestDeckType === "draft";
+  return Math.max(0, Date.now() - (seen ?? room.updatedAt));
 }
 function roomResult(room, seat, error = null) {
   const idleMs = seat !== null ? opponentIdleMs(room, seat) : null;
@@ -139,7 +110,7 @@ function roomResult(room, seat, error = null) {
     code: room.code,
     seat,
     status: room.status,
-    matchKind: room.matchKind || "code",
+    matchKind: room.matchKind,
     isDraft: isDraftRoom(room),
     version: room.version,
     hostName: room.hostName,
@@ -147,274 +118,244 @@ function roomResult(room, seat, error = null) {
     rematchMine: seat === 0 ? room.rematchHost === 1 : room.rematchGuest === 1,
     rematchTheirs: seat === 0 ? room.rematchGuest === 1 : room.rematchHost === 1,
     opponentIdleSec: idleMs === null ? null : Math.floor(idleMs / 1000),
-    disconnectClaimInSec: idleMs === null
-      ? null
-      : Math.max(0, Math.ceil((DISCONNECT_CLAIM_AFTER_MS - idleMs) / 1000)),
-    // 自分の視点の盤面だけ返す（相手の手札・デッキの中身は含まない）
+    disconnectClaimInSec:
+      idleMs === null ? null : Math.max(0, Math.ceil((DISCONNECT_CLAIM_AFTER_MS - idleMs) / 1000)),
     view: room.state && seat !== null ? viewFor(room.state, seat) : null,
   };
 }
 function emptyResult(error) {
   return {
-    ok: false, error, code: null, seat: null, status: null, matchKind: null, isDraft: false, version: 0,
-    hostName: null, guestName: null, rematchMine: false, rematchTheirs: false,
-    opponentIdleSec: null, disconnectClaimInSec: null, view: null,
+    ok: false,
+    error,
+    code: null,
+    seat: null,
+    status: null,
+    matchKind: null,
+    isDraft: false,
+    version: 0,
+    hostName: null,
+    guestName: null,
+    rematchMine: false,
+    rematchTheirs: false,
+    opponentIdleSec: null,
+    disconnectClaimInSec: null,
+    view: null,
   };
-}
-function touch(room) {
-  room.version += 1;
-  room.updatedAt = Date.now();
-  saveData();
-  return room;
-}
-/** 自分の接続時刻だけを進める（version は上げない）。 */
-function touchPresence(room, seat) {
-  const now = Date.now();
-  const prev = seat === 0 ? room.hostSeenAt : room.guestSeenAt;
-  if (prev && now - prev < 5_000) return room;
-  if (seat === 0) room.hostSeenAt = now; else room.guestSeenAt = now;
-  saveData();
-  return room;
-}
-function markSeen(room, seat) {
-  if (seat === 0) room.hostSeenAt = Date.now(); else room.guestSeenAt = Date.now();
 }
 function loadRoom(code) {
   if (typeof code !== "string") return null;
-  const room = rooms.get(code.trim().toUpperCase());
-  if (!room) return null;
-  if (Date.now() - room.updatedAt > ROOM_TTL_MS) {
-    rooms.delete(room.code);
-    saveData();
-    return null;
+  return rooms.get(code.trim().toUpperCase()) ?? null;
+}
+function saveRoom(room, patch = {}) {
+  Object.assign(room, patch);
+  room.version += 1;
+  room.updatedAt = Date.now();
+  return room;
+}
+function touchRoomSeen(room, seat) {
+  const now = Date.now();
+  const prev = seat === 0 ? room.hostSeenAt : room.guestSeenAt;
+  if (!prev || now - prev >= 10_000) {
+    if (seat === 0) room.hostSeenAt = now;
+    else room.guestSeenAt = now;
   }
   return room;
 }
+function seenPatch(seat) {
+  return seat === 0 ? { hostSeenAt: Date.now() } : { guestSeenAt: Date.now() };
+}
 function startState(room) {
-  const custom = [...(room.hostCustomCards || []), ...(room.guestCustomCards || [])];
   return createGame(
-    [room.hostName, room.guestName || "ゲスト"],
-    [room.hostDeckType, room.guestDeckType || "normal"],
-    [room.hostDeckLabel, room.guestDeckLabel || "通常デッキ"],
-    [room.hostDeckIds, room.guestDeckIds || []],
+    [room.hostName, room.guestName ?? "ゲスト"],
+    [room.hostDeckType, room.guestDeckType ?? "aggro"],
+    [room.hostDeckLabel, room.guestDeckLabel ?? "アグロ"],
+    [room.hostDeckIds, room.guestDeckIds ?? []],
     Math.random,
-    custom,
+    [],
   );
 }
-
-/** クライアントから来た1手を、許可した形だけに絞る。 */
-function sanitizeGameAction(a) {
-  if (!a || typeof a !== "object") return null;
-  const int = (v) => (Number.isInteger(v) ? v : null);
-  switch (a.type) {
-    case "mulligan": {
-      if (!Array.isArray(a.uids) || a.uids.length > 3 || a.uids.some((u) => !Number.isInteger(u))) return null;
-      return { type: "mulligan", uids: a.uids };
-    }
-    case "summon":
-    case "convert":
-    case "counterTarget": {
-      const uid = int(a.uid);
-      return uid === null ? null : { type: a.type, uid };
-    }
-    case "cast": {
-      const uid = int(a.uid);
-      if (uid === null || !Array.isArray(a.targets) || a.targets.length > 2 ||
-          a.targets.some((u) => !Number.isInteger(u))) return null;
-      return { type: "cast", uid, targets: a.targets };
-    }
-    case "attack": {
-      const uid = int(a.uid);
-      const t = a.target;
-      if (uid === null || !t || typeof t !== "object") return null;
-      if (t.kind === "unit" && Number.isInteger(t.uid)) return { type: "attack", uid, target: { kind: "unit", uid: t.uid } };
-      if (t.kind === "base" && (t.idx === 0 || t.idx === 1)) return { type: "attack", uid, target: { kind: "base", idx: t.idx } };
-      if (t.kind === "hq") return { type: "attack", uid, target: { kind: "hq" } };
-      return null;
-    }
-    case "guard": {
-      if (a.uid !== null && !Number.isInteger(a.uid)) return null;
-      return { type: "guard", uid: a.uid };
-    }
-    case "bonus": {
-      if (!["e1", "d1", "e2", "d2", "e1d1"].includes(a.choice)) return null;
-      return { type: "bonus", choice: a.choice };
-    }
-    case "selfDamage": {
-      // 決戦の覇竜の召喚時効果：自傷先は前方の砦（0か1）または城（2）
-      if (![0, 1, 2].includes(a.idx)) return null;
-      return { type: "selfDamage", idx: a.idx };
-    }
-    case "endTurn":
-    case "forfeit":
-      return { type: a.type };
-    default:
-      return null;
+function deleteWaitingRoomsFor(token) {
+  for (const [code, room] of rooms) {
+    if (room.hostToken === token && room.status === "waiting") rooms.delete(code);
   }
 }
-
-// ---------------------------------------------------------------- actions
-
-// 挑戦モードの記録。段階は tempo（呪文テンポ）→ strongest（ミドルアグロ）→ haryu（覇竜デッキ）。
-// ブラウザ側にも同じ記録を保持し、どちらか大きい方へマージするため、
-// サーバー側のデータが消えてもブラウザ側から復旧できる。
-const CHALLENGE_STAGES = ["tempo", "strongest", "haryu"];
+function cleanupRooms() {
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    if (now - room.updatedAt > 7 * 24 * 3600 * 1000) rooms.delete(code);
+  }
+}
+function makeWaitingRoom(args, deck, matchKind) {
+  cleanupRooms();
+  deleteWaitingRoomsFor(args.token);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = newCode();
+    if (rooms.has(code)) continue;
+    const now = Date.now();
+    const room = {
+      code,
+      status: "waiting",
+      matchKind,
+      hostToken: args.token,
+      guestToken: null,
+      hostName: cleanName(args.name, "ホスト"),
+      guestName: null,
+      hostDeckType: args.deck.deckType,
+      hostDeckLabel: args.deck.deckLabel,
+      hostDeckIds: deck.ids,
+      guestDeckType: null,
+      guestDeckLabel: null,
+      guestDeckIds: null,
+      state: null,
+      version: 1,
+      hostSeenAt: now,
+      guestSeenAt: null,
+      rematchHost: 0,
+      rematchGuest: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    rooms.set(code, room);
+    return room;
+  }
+  return null;
+}
+function joinWaitingRoom(room, args, deck) {
+  deleteWaitingRoomsFor(args.token);
+  saveRoom(room, {
+    guestToken: args.token,
+    guestName: cleanName(args.name, "ゲスト"),
+    guestDeckType: args.deck.deckType,
+    guestDeckLabel: args.deck.deckLabel,
+    guestDeckIds: deck.ids,
+    guestSeenAt: Date.now(),
+    status: "playing",
+  });
+  room.state = startState(room);
+  return room;
+}
+function matchmake(args, kind) {
+  const deck = resolveDeck(args.deck);
+  if (deck.error) return emptyResult(deck.error);
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    if (room.status === "waiting" && room.matchKind === kind && now - room.updatedAt > 90_000) {
+      rooms.delete(code);
+    }
+  }
+  cleanupRooms();
+  const waiting = [...rooms.values()]
+    .filter((room) => room.status === "waiting" && room.matchKind === kind)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const mine = waiting.find((room) => room.hostToken === args.token) ?? null;
+  const other = waiting.find((room) => room.hostToken !== args.token) ?? null;
+  if (other && (!mine || mine.createdAt > other.createdAt)) {
+    return roomResult(joinWaitingRoom(other, args, deck), 1);
+  }
+  if (mine) {
+    saveRoom(mine, {
+      hostName: cleanName(args.name, "ホスト"),
+      hostDeckType: args.deck.deckType,
+      hostDeckLabel: args.deck.deckLabel,
+      hostDeckIds: deck.ids,
+      hostSeenAt: Date.now(),
+    });
+    return roomResult(mine, 0);
+  }
+  const room = makeWaitingRoom(args, deck, kind);
+  return room ? roomResult(room, 0) : emptyResult("マッチングを開始できませんでした。もう一度お試しください");
+}
+function validRoomArgs(args) {
+  return isObject(args) && validToken(args.token) && typeof args.code === "string" &&
+    args.code.trim().length >= 4 && args.code.trim().length <= 10;
+}
+function validGameAction(action) {
+  if (!isObject(action) || typeof action.type !== "string") return false;
+  const int = (value) => Number.isInteger(value);
+  switch (action.type) {
+    case "mulligan":
+      return Array.isArray(action.uids) && action.uids.length <= 3 && action.uids.every(int);
+    case "summon":
+    case "convert":
+    case "counterTarget":
+      return int(action.uid);
+    case "cast":
+      return int(action.uid) && Array.isArray(action.targets) && action.targets.length <= 2 &&
+        action.targets.every(int);
+    case "attack":
+      return int(action.uid) && isObject(action.target) &&
+        ((action.target.kind === "unit" && int(action.target.uid)) ||
+          (action.target.kind === "base" && int(action.target.idx) && action.target.idx >= 0 && action.target.idx <= 1) ||
+          action.target.kind === "hq");
+    case "guard":
+      return action.uid === null || int(action.uid);
+    case "bonus":
+      return ["e1", "d1", "e2", "d2", "e1d1"].includes(action.choice);
+    case "selfDamage":
+      return int(action.idx) && action.idx >= 0 && action.idx <= 2;
+    case "endTurn":
+    case "forfeit":
+      return true;
+    default:
+      return false;
+  }
+}
 function emptyChallengeState() {
   const stage = () => ({ cleared: false, wins: 0, losses: 0 });
   return { tempo: stage(), strongest: stage(), haryu: stage() };
 }
-function cleanChallengeState(input) {
-  const state = emptyChallengeState();
-  if (!input || typeof input !== "object") return state;
-  for (const id of CHALLENGE_STAGES) {
-    const rec = input[id];
-    if (!rec || typeof rec !== "object") continue;
-    const wins = Number.isInteger(rec.wins) ? Math.min(Math.max(rec.wins, 0), 100000) : 0;
-    const losses = Number.isInteger(rec.losses) ? Math.min(Math.max(rec.losses, 0), 100000) : 0;
-    state[id] = { cleared: rec.cleared === true || wins > 0, wins, losses };
-  }
-  return state;
+function validChallengeState(state) {
+  if (!isObject(state)) return false;
+  return ["tempo", "strongest", "haryu"].every((key) => {
+    const stage = state[key];
+    return isObject(stage) && typeof stage.cleared === "boolean" &&
+      Number.isInteger(stage.wins) && stage.wins >= 0 && stage.wins <= 100000 &&
+      Number.isInteger(stage.losses) && stage.losses >= 0 && stage.losses <= 100000;
+  });
 }
 function mergeChallengeState(a, b) {
-  const merged = emptyChallengeState();
-  for (const id of CHALLENGE_STAGES) {
-    const wins = Math.max(a[id].wins, b[id].wins);
-    merged[id] = {
-      cleared: a[id].cleared || b[id].cleared || wins > 0,
-      wins,
-      losses: Math.max(a[id].losses, b[id].losses),
-    };
-  }
-  return merged;
-}
-
-// 待機列マッチング。kind ごとに待機列を分ける（random と draft が混ざらない）。
-// draft は2ピックで組んだ30枚デッキ同士専用のランダムマッチ。
-function matchmake(args, kind) {
-if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
-const deck = resolveDeck(args.deck);
-if (deck.error) return emptyResult(deck.error);
-const now = Date.now();
-const tokenHash = hashToken(args.token);
-// 離脱したランダムマッチの待ちを掃除する（生存確認が90秒以上ないもの）
-for (const [code, room] of rooms) {
-  if (room.status === "waiting" && room.matchKind === kind && now - room.updatedAt > 90000) {
-    rooms.delete(code);
-  } else if (now - room.updatedAt > ROOM_TTL_MS) {
-    rooms.delete(code);
-  }
-}
-const waiting = [...rooms.values()]
-  .filter((r) => r.status === "waiting" && r.matchKind === kind)
-  .sort((a, b) => a.createdAt - b.createdAt);
-const mine = waiting.find((r) => r.hostTokenHash === tokenHash) || null;
-const other = waiting.find((r) => r.hostTokenHash !== tokenHash) || null;
-// 相手が待っていて、自分が後から来た場合は相手のルームへ入る。
-// 自分の方が先に待っていた場合はそのまま待ち続け、相手が入ってくる。
-if (other && (!mine || mine.createdAt > other.createdAt)) {
-  if (mine) rooms.delete(mine.code);
-  for (const [code, room] of rooms) {
-    if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
-  }
-  other.guestTokenHash = tokenHash;
-  other.guestName = cleanText(args.name, "ゲスト", 12);
-  other.guestDeckType = deck.deckType;
-  other.guestDeckLabel = deck.deckLabel;
-  other.guestDeckIds = deck.ids;
-  other.guestCustomCards = deck.customCards;
-  other.guestSeenAt = now;
-  other.status = "playing";
-  other.state = startState(other);
-  touch(other);
-  return roomResult(other, 1);
-}
-if (mine) {
-  mine.hostName = cleanText(args.name, "ホスト", 12);
-  mine.hostDeckType = deck.deckType;
-  mine.hostDeckLabel = deck.deckLabel;
-  mine.hostDeckIds = deck.ids;
-  mine.hostCustomCards = deck.customCards;
-  mine.hostSeenAt = now;
-  touch(mine);
-  return roomResult(mine, 0);
-}
-for (const [code, room] of rooms) {
-  if (room.hostTokenHash === tokenHash && room.status === "waiting") rooms.delete(code);
-}
-for (let attempt = 0; attempt < 16; attempt++) {
-  const code = newCode();
-  if (rooms.has(code)) continue;
-  const room = {
-    code, status: "waiting", matchKind: kind,
-    hostTokenHash: tokenHash, guestTokenHash: null,
-    hostName: cleanText(args.name, "ホスト", 12), guestName: null,
-    hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
-    hostCustomCards: deck.customCards,
-    guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
-    state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
-    createdAt: now, updatedAt: now,
+  const mergeStage = (x, y) => ({
+    cleared: x.cleared || y.cleared || x.wins > 0 || y.wins > 0,
+    wins: Math.max(x.wins, y.wins),
+    losses: Math.max(x.losses, y.losses),
+  });
+  return {
+    tempo: mergeStage(a.tempo, b.tempo),
+    strongest: mergeStage(a.strongest, b.strongest),
+    haryu: mergeStage(a.haryu, b.haryu),
   };
-  rooms.set(code, room);
-  saveData();
-  return roomResult(room, 0);
-}
-return emptyResult("マッチングを開始できませんでした。もう一度お試しください");
 }
 
 const actions = {
   createRoom(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!isObject(args) || !validToken(args.token)) return emptyResult("プレイヤー情報が不正です");
     const deck = resolveDeck(args.deck);
     if (deck.error) return emptyResult(deck.error);
-    const now = Date.now();
-    const hostTokenHash = hashToken(args.token);
-    for (const [code, room] of rooms) {
-      if (now - room.updatedAt > ROOM_TTL_MS) rooms.delete(code);
-    }
-    // 同じホストの参加待ちルームは無効化する。古いコードに相手が入ると
-    // ホストの画面（新しいコードを監視中）に相手が現れず、対戦が始まらないため。
-    for (const [code, room] of rooms) {
-      if (room.hostTokenHash === hostTokenHash && room.status === "waiting") rooms.delete(code);
-    }
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const code = newCode();
-      if (rooms.has(code)) continue;
-      const room = {
-        code, status: "waiting", matchKind: "code",
-        hostTokenHash: hashToken(args.token), guestTokenHash: null,
-        hostName: cleanText(args.name, "ホスト", 12), guestName: null,
-        hostDeckType: deck.deckType, hostDeckLabel: deck.deckLabel, hostDeckIds: deck.ids,
-        hostCustomCards: deck.customCards,
-        guestDeckType: null, guestDeckLabel: null, guestDeckIds: null, guestCustomCards: null,
-        state: null, version: 1, hostSeenAt: now, guestSeenAt: null, rematchHost: 0, rematchGuest: 0,
-        createdAt: now, updatedAt: now,
-      };
-      rooms.set(code, room);
-      saveData();
-      return roomResult(room, 0);
-    }
-    return emptyResult("ルームを作成できませんでした。もう一度お試しください");
+    const room = makeWaitingRoom(args, deck, "code");
+    return room ? roomResult(room, 0) : emptyResult("ルームを作成できませんでした。もう一度お試しください");
   },
-
   randomMatch(args) {
-    if (args.deck && args.deck.deckType === "draft") return emptyResult("2ピックデッキは通常のランダムマッチでは使えません。2ピック専用のランダムマッチを使ってください");
+    if (!isObject(args) || !validToken(args.token)) return emptyResult("プレイヤー情報が不正です");
+    if (args.deck?.deckType === "draft") {
+      return emptyResult("2ピックデッキは通常のランダムマッチでは使えません。2ピック専用のランダムマッチを使ってください");
+    }
     return matchmake(args, "random");
   },
-
   draftMatch(args) {
-    if (!args.deck || args.deck.deckType !== "draft") return emptyResult("2ピックのランダムマッチには、2ピックで組んだデッキが必要です");
+    if (!isObject(args) || !validToken(args.token)) return emptyResult("プレイヤー情報が不正です");
+    if (args.deck?.deckType !== "draft") {
+      return emptyResult("2ピックのランダムマッチには、2ピックで組んだデッキが必要です");
+    }
     return matchmake(args, "draft");
   },
-
   joinRoom(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!validRoomArgs(args)) return emptyResult("参加情報が不正です");
     const room = loadRoom(args.code);
     if (!room) return emptyResult("そのコードのルームが見つかりません");
-    const tokenHash = hashToken(args.token);
-    const seat = seatOf(room, tokenHash);
-    if (seat !== null) return roomResult(room, seat); // 再参加・復帰
+    const seat = seatOf(room, args.token);
+    if (seat !== null) return roomResult(room, seat);
     if (room.matchKind !== "code") return emptyResult("そのコードのルームが見つかりません");
-    if (room.status !== "waiting" || room.guestTokenHash) return emptyResult("このルームはすでに満員です");
+    if (room.status !== "waiting" || room.guestToken) return emptyResult("このルームはすでに満員です");
     const deck = resolveDeck(args.deck);
     if (deck.error) return emptyResult(deck.error);
     const hostIsDraft = room.hostDeckType === "draft";
@@ -425,61 +366,45 @@ const actions = {
     if (!hostIsDraft && guestIsDraft) {
       return emptyResult("このコードは通常デッキ同士の対戦用です。2ピックデッキでは参加できません");
     }
-    room.guestTokenHash = tokenHash;
-    room.guestName = cleanText(args.name, "ゲスト", 12);
-    room.guestDeckType = deck.deckType;
-    room.guestDeckLabel = deck.deckLabel;
-    room.guestDeckIds = deck.ids;
-    room.guestCustomCards = deck.customCards;
-    room.guestSeenAt = Date.now();
-    room.status = "playing";
-    room.state = startState(room);
-    touch(room);
-    return roomResult(room, 1);
+    return roomResult(joinWaitingRoom(room, args, deck), 1);
   },
-
   getRoom(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!validRoomArgs(args)) return emptyResult("ルーム情報が不正です");
     const room = loadRoom(args.code);
     if (!room) return emptyResult("ルームが見つかりません（期限切れの可能性があります）");
-    const seat = seatOf(room, hashToken(args.token));
+    const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
-    touchPresence(room, seat);
-    // ランダムマッチ待機中は生存確認として更新時刻を進める（離脱した待ちを掃除するため）
-    if (room.status === "waiting" && room.matchKind !== "code" && seat === 0
-      && Date.now() - room.updatedAt > 20000) {
+    touchRoomSeen(room, seat);
+    if (room.status === "waiting" && room.matchKind !== "code" && seat === 0 &&
+        Date.now() - room.updatedAt > 20_000) {
       room.updatedAt = Date.now();
-      saveData();
     }
     return roomResult(room, seat);
   },
-
   roomAction(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!validRoomArgs(args) || !validGameAction(args.action)) return emptyResult("対戦情報が不正です");
     const room = loadRoom(args.code);
     if (!room) return emptyResult("ルームが見つかりません");
-    const seat = seatOf(room, hashToken(args.token));
+    const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (!room.state) return roomResult(room, seat, "対戦はまだ始まっていません");
-    const action = sanitizeGameAction(args.action);
-    if (!action) return roomResult(room, seat, "不正な操作です");
-    const err = applyAction(room.state, seat, action);
+    const err = applyAction(room.state, seat, args.action);
     if (err) return roomResult(room, seat, err);
-    markSeen(room, seat);
-    room.status = room.state.phase === "over" ? "finished" : "playing";
-    room.rematchHost = 0;
-    room.rematchGuest = 0;
-    touch(room);
+    saveRoom(room, {
+      ...seenPatch(seat),
+      status: room.state.phase === "over" ? "finished" : "playing",
+      rematchHost: 0,
+      rematchGuest: 0,
+    });
     return roomResult(room, seat);
   },
-
   claimDisconnectWin(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!validRoomArgs(args)) return emptyResult("ルーム情報が不正です");
     const room = loadRoom(args.code);
     if (!room) return emptyResult("ルームが見つかりません");
-    const seat = seatOf(room, hashToken(args.token));
+    const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
-    touchPresence(room, seat);
+    touchRoomSeen(room, seat);
     if (room.status !== "playing" || !room.state) {
       return roomResult(room, seat, "対戦中だけ不戦勝を請求できます");
     }
@@ -491,22 +416,20 @@ const actions = {
     }
     const err = applyDisconnectWin(room.state, seat);
     if (err) return roomResult(room, seat, err);
-    markSeen(room, seat);
-    room.status = "finished";
-    room.rematchHost = 0;
-    room.rematchGuest = 0;
-    touch(room);
+    saveRoom(room, { ...seenPatch(seat), status: "finished", rematchHost: 0, rematchGuest: 0 });
     return roomResult(room, seat);
   },
-
   rematchRoom(args) {
-    if (!isValidToken(args.token)) return emptyResult("不正なリクエストです");
+    if (!validRoomArgs(args)) return emptyResult("ルーム情報が不正です");
     const room = loadRoom(args.code);
     if (!room) return emptyResult("ルームが見つかりません");
-    const seat = seatOf(room, hashToken(args.token));
+    const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (room.status !== "finished") return roomResult(room, seat, "対戦終了後に再戦できます");
-    markSeen(room, seat);
+    const patch = {
+      ...(seat === 0 ? { rematchHost: 1 } : { rematchGuest: 1 }),
+      ...seenPatch(seat),
+    };
     if (args.deck) {
       const deck = resolveDeck(args.deck);
       if (deck.error) return roomResult(room, seat, deck.error);
@@ -517,273 +440,230 @@ const actions = {
         return roomResult(room, seat, "通常デッキ同士の対戦では、2ピックデッキで再戦できません");
       }
       if (seat === 0) {
-        room.hostDeckType = deck.deckType; room.hostDeckLabel = deck.deckLabel;
-        room.hostDeckIds = deck.ids; room.hostCustomCards = deck.customCards;
+        patch.hostDeckType = args.deck.deckType;
+        patch.hostDeckLabel = args.deck.deckLabel;
+        patch.hostDeckIds = deck.ids;
       } else {
-        room.guestDeckType = deck.deckType; room.guestDeckLabel = deck.deckLabel;
-        room.guestDeckIds = deck.ids; room.guestCustomCards = deck.customCards;
+        patch.guestDeckType = args.deck.deckType;
+        patch.guestDeckLabel = args.deck.deckLabel;
+        patch.guestDeckIds = deck.ids;
       }
     }
-    if (seat === 0) room.rematchHost = 1; else room.rematchGuest = 1;
-    if (room.rematchHost === 1 && room.rematchGuest === 1) {
-      room.state = startState(room);
-      room.status = "playing";
-      room.rematchHost = 0;
-      room.rematchGuest = 0;
+    const next = { ...room, ...patch };
+    if (next.rematchHost === 1 && next.rematchGuest === 1) {
+      patch.state = startState(next);
+      patch.status = "playing";
+      patch.rematchHost = 0;
+      patch.rematchGuest = 0;
     }
-    touch(room);
+    saveRoom(room, patch);
     return roomResult(room, seat);
   },
-
   cancelRoom(args) {
-    if (!isValidToken(args.token)) return { ok: false, error: "不正なリクエストです" };
+    if (!validRoomArgs(args)) return { ok: false, error: "ルーム情報が不正です" };
     const room = loadRoom(args.code);
     if (!room) return { ok: true, error: null };
-    if (room.hostTokenHash !== hashToken(args.token)) return { ok: false, error: "ホストだけが取り消せます" };
+    if (room.hostToken !== args.token) return { ok: false, error: "ホストだけが取り消せます" };
     if (room.status !== "waiting") return { ok: false, error: "対戦開始後は取り消せません（投了してください）" };
     rooms.delete(room.code);
-    saveData();
     return { ok: true, error: null };
   },
-
-  // 「デッキ一括表示」画像からレシピをコピーする機能の受け口。
-  // オンライン版スペースでは Muse の推論（ctx.inference）で画像を
-  // 読み取るが、公開版（Render単体サーバー）には推論APIもAPIキーも
-  // 無いため、ここでは読み取り自体は行えない。受け口だけ用意し、
-  // クライアントが想定する形（ok/error/deckName/counts/unmatched/
-  // converted/total）で理由を返して、画面にそのまま表示させる。
-  // 将来APIキーを環境変数で渡せるようになったら、ここで外部の
-  // 画像読み取りAPIを呼んで counts 等を返す形に差し替える。
-  readDeckRecipeImage(args) {
-    const image = args && args.image;
-    const valid = image
-      && typeof image.dataBase64 === "string"
-      && image.dataBase64.length >= 1
-      && image.dataBase64.length <= 12_000_000
-      && (image.mimeType === "image/jpeg" || image.mimeType === "image/png");
-    if (!valid) {
-      return {
-        ok: false,
-        error: "画像を読み取れませんでした。PNGやJPEGの、レシピ全体が写った画像を選んでください。",
-        deckName: null, counts: {}, unmatched: [], converted: [], total: 0,
-      };
-    }
+  readDeckRecipeImage() {
+    // 公開版サーバーには画像認識APIがないため、読み取れないことを明示する。
     return {
       ok: false,
-      error: "公開版では画像からのレシピ読み取りは使えません。デッキ編成で手作業で組むか、オンライン版で読み取ってください。",
-      deckName: null, counts: {}, unmatched: [], converted: [], total: 0,
+      error: "公開版では画像からレシピを読み取れません。デッキ編成で手動で組んでください。",
+      deckName: null,
+      counts: {},
+      unmatched: [],
+      converted: [],
+      total: 0,
     };
   },
-
   listDecks(args) {
-    if (!isValidToken(args.ownerKey)) return { decks: [] };
-    const ownerHash = hashToken(args.ownerKey);
-    const decks = [...customDecks.values()]
-      .filter((d) => d.ownerHash === ownerHash)
+    if (!isObject(args) || !validToken(args.ownerKey)) return { decks: [] };
+    const decks = [...(customDecks.get(args.ownerKey)?.values() ?? [])]
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((d) => ({ id: d.id, name: d.name, counts: d.counts }));
+      .map(({ id, name, counts }) => ({ id, name, counts }));
     return { decks };
   },
-
   saveDeck(args) {
-    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです", id: null };
-    if (!args.counts || typeof args.counts !== "object" || Array.isArray(args.counts)) {
-      return { ok: false, error: "デッキ内容が不正です", id: null };
+    if (!isObject(args) || !validToken(args.ownerKey) || !isObject(args.counts) ||
+        typeof args.name !== "string" || !args.name.trim() || args.name.trim().length > 24 ||
+        !(args.id === null || (typeof args.id === "string" && args.id.length <= 60))) {
+      return { ok: false, error: "デッキ情報が不正です", id: null };
     }
-    const counts = {};
     const ids = [];
-    for (const [id, n] of Object.entries(args.counts)) {
-      if (typeof id !== "string" || id.length > 60 || !Number.isInteger(n) || n < 0 || n > 3) {
-        return { ok: false, error: "デッキ内容が不正です", id: null };
+    for (const [id, count] of Object.entries(args.counts)) {
+      if (id.length > 60 || !Number.isInteger(count) || count < 0 || count > 3) {
+        return { ok: false, error: "デッキ情報が不正です", id: null };
       }
-      if (n > 0) counts[id] = n;
-      for (let i = 0; i < n; i++) ids.push(id);
+      for (let i = 0; i < count; i++) ids.push(id);
     }
     if (ids.some((id) => !CARDS[id])) {
       return { ok: false, error: "カスタムカードはオンライン版ではデッキに入れられません", id: null };
     }
-    const ownerHash = hashToken(args.ownerKey);
     const err = validateDeckIds(ids);
     if (err) return { ok: false, error: err, id: null };
-    const name = cleanText(args.name, "カスタムデッキ", 24);
-    const now = Date.now();
-    if (args.id) {
-      const deck = customDecks.get(String(args.id));
-      if (deck && deck.ownerHash === ownerHash) {
-        deck.name = name;
-        deck.counts = counts;
-        deck.updatedAt = now;
-        saveData();
-        return { ok: true, error: null, id: deck.id };
-      }
-      // サーバー側に無いデッキ（ブラウザ内にだけ残っていたもの等）の
-      // 上書き保存は、下の新規保存に落として保存し直す。クライアント側で
-      // 編集前のコピーを消すので、デッキが二重になることはない。
+    const name = args.name.replace(/\s+/g, " ").trim().slice(0, 24) || "カスタムデッキ";
+    let decks = customDecks.get(args.ownerKey);
+    if (!decks) {
+      decks = new Map();
+      customDecks.set(args.ownerKey, decks);
     }
-    const mine = [...customDecks.values()].filter((d) => d.ownerHash === ownerHash);
-    if (mine.length >= 50) return { ok: false, error: "カスタムデッキは最大50個までです", id: null };
-    const id = `d${now.toString(36)}${crypto.randomBytes(6).toString("hex")}`;
-    customDecks.set(id, { id, ownerHash, name, counts, createdAt: now, updatedAt: now });
-    saveData();
+    if (args.id && decks.has(args.id)) {
+      const deck = decks.get(args.id);
+      deck.name = name;
+      deck.counts = args.counts;
+      deck.updatedAt = Date.now();
+      return { ok: true, error: null, id: args.id };
+    }
+    if (decks.size >= 50) return { ok: false, error: "カスタムデッキは最大50個までです", id: null };
+    const id = `d${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
+    decks.set(id, { id, name, counts: args.counts, createdAt: Date.now(), updatedAt: Date.now() });
     return { ok: true, error: null, id };
   },
-
   getChallengeRecord(args) {
-    if (!isValidToken(args.ownerKey)) return { state: emptyChallengeState() };
-    const state = challengeRecords.get(hashToken(args.ownerKey));
-    return { state: state ? cleanChallengeState(state) : emptyChallengeState() };
+    if (!isObject(args) || !validToken(args.ownerKey)) return { state: emptyChallengeState() };
+    return { state: challengeRecords.get(args.ownerKey) ?? emptyChallengeState() };
   },
-
   saveChallengeRecord(args) {
-    if (!isValidToken(args.ownerKey)) return { ok: false, state: emptyChallengeState() };
-    const ownerHash = hashToken(args.ownerKey);
+    if (!isObject(args) || !validToken(args.ownerKey) || !validChallengeState(args.state)) {
+      return { ok: false, state: emptyChallengeState() };
+    }
     const merged = mergeChallengeState(
-      cleanChallengeState(challengeRecords.get(ownerHash)),
-      cleanChallengeState(args.state),
+      challengeRecords.get(args.ownerKey) ?? emptyChallengeState(),
+      args.state,
     );
-    challengeRecords.set(ownerHash, merged);
-    saveData();
+    challengeRecords.set(args.ownerKey, merged);
     return { ok: true, state: merged };
   },
-
   listCustomCards() {
-    // オンライン版ではカスタムカードは使えないため、常に空の一覧を返す
     return { cards: [] };
   },
-
   saveCustomCard() {
     return { ok: false, error: "オンライン版ではカスタムカードは作れません" };
   },
-
-  deleteCustomCard(args) {
-    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです" };
-    customCards.delete(`${hashToken(args.ownerKey)}:${String(args.id || "")}`);
-    saveData();
+  deleteCustomCard() {
     return { ok: true, error: null };
   },
-
   deleteDeck(args) {
-    if (!isValidToken(args.ownerKey)) return { ok: false, error: "不正なリクエストです" };
-    const deck = customDecks.get(String(args.id || ""));
-    if (deck && deck.ownerHash === hashToken(args.ownerKey)) {
-      customDecks.delete(deck.id);
-      saveData();
+    if (isObject(args) && validToken(args.ownerKey) && typeof args.id === "string") {
+      customDecks.get(args.ownerKey)?.delete(args.id);
     }
     return { ok: true, error: null };
   },
 };
 
-// ---------------------------------------------------------------- http
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-};
-
-function sendJson(res, status, obj) {
-  const body = JSON.stringify(obj);
+function contentType(name) {
+  if (name.endsWith(".html")) return "text/html; charset=utf-8";
+  if (name.endsWith(".js")) return "text/javascript; charset=utf-8";
+  if (name.endsWith(".css")) return "text/css; charset=utf-8";
+  if (name.endsWith(".json")) return "application/json; charset=utf-8";
+  if (name.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
+  if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+  if (name.endsWith(".webp")) return "image/webp";
+  if (name.endsWith(".svg")) return "image/svg+xml";
+  return "application/octet-stream";
+}
+function send(req, res, status, body, type, cacheControl = "no-cache") {
   res.writeHead(status, {
-    "content-type": "application/json; charset=utf-8",
-    "content-length": Buffer.byteLength(body),
-    "cache-control": "no-store",
+    "content-type": type,
+    "content-length": body.length,
+    "cache-control": cacheControl,
+    "x-content-type-options": "nosniff",
   });
-  res.end(body);
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+function sendJson(req, res, status, value) {
+  send(req, res, status, Buffer.from(JSON.stringify(value)), "application/json; charset=utf-8");
+}
+async function readJsonBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new Error("request too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-function serveStatic(req, res, urlPath) {
-  const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
-  const filePath = path.resolve(PUBLIC_DIR, rel);
-  if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
-    res.writeHead(403); res.end("forbidden"); return;
-  }
-  if (rel.startsWith("assets/") && ASSETS[path.basename(rel)]) {
-    const buf=Buffer.from(ASSETS[path.basename(rel)],"base64");
-    res.writeHead(200,{"content-type":MIME[path.extname(rel).toLowerCase()]||"application/octet-stream","content-length":buf.length,"cache-control":"public, max-age=31536000, immutable"});
-    if(req.method==="HEAD"){res.end();return;}
-    res.end(buf); return;
-  }
-  // PWA用ファイルはサイト直下で配信する（manifest / sw.js / icons/）。
-  // それ以外の直下ファイル（server.js等）は公開しない。
-  const isPwaFile = rel === "manifest.webmanifest" || rel === "sw.js"
-    || /^icons\/[A-Za-z0-9._-]+\.png$/.test(rel);
-  if (rel !== "index.html" && !isPwaFile) { res.writeHead(404); res.end("not found"); return; }
-  fs.stat(filePath, (err, stat) => {
-    if (err || !stat.isFile()) {
-      // SPAフォールバック（アセット以外）
-      if (!path.extname(rel)) {
-        serveStatic(req, res, "/");
-      } else {
-        res.writeHead(404); res.end("not found");
-      }
-      return;
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    const isAsset = rel.startsWith("assets/");
-    const headers = {
-      "content-type": MIME[ext] || "application/octet-stream",
-      "content-length": stat.size,
-      // sw.js / manifest は更新をすぐ拾えるよう no-cache。アイコンは通常キャッシュ。
-      "cache-control": isAsset ? "public, max-age=31536000, immutable"
-        : rel.startsWith("icons/") ? "public, max-age=86400" : "no-cache",
-    };
-    if (rel === "sw.js") headers["service-worker-allowed"] = "/";
-    res.writeHead(200, headers);
-    if (req.method === "HEAD") { res.end(); return; }
-    fs.createReadStream(filePath).pipe(res);
-  });
-}
-
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url || "/", "http://localhost");
-  if (url.pathname === "/healthz") {
-    sendJson(res, 200, { ok: true, rooms: rooms.size });
-    return;
-  }
-  if (url.pathname === "/actions") {
-    if (req.method !== "POST") { sendJson(res, 405, { error: "method not allowed" }); return; }
-    let size = 0;
-    const chunks = [];
-    req.on("data", (chunk) => {
-      size += chunk.length;
-      if (size > MAX_BODY) { req.destroy(); return; }
-      chunks.push(chunk);
-    });
-    req.on("end", () => {
-      let payload;
-      try {
-        payload = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-      } catch {
-        sendJson(res, 400, { error: "invalid json" });
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", "http://localhost");
+    const pathname = decodeURIComponent(url.pathname);
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (pathname === "/" || pathname === "/index.html") {
+        send(req, res, 200, indexHtml, contentType("index.html"));
         return;
       }
-      const handler = actions[payload.action];
-      if (!handler) { sendJson(res, 400, { error: `unknown action: ${payload.action}` }); return; }
-      try {
-        const data = handler(payload.args || {});
-        sendJson(res, 200, { data });
-      } catch (err) {
-        console.error("action failed:", payload.action, err);
-        sendJson(res, 500, { error: "server error" });
+      if (pathname === "/healthz") {
+        sendJson(req, res, 200, {
+          ok: true,
+          name: "サティスファクションバトル",
+          version: VERSION,
+        });
+        return;
       }
-    });
-    return;
+      if (pathname === "/manifest.webmanifest") {
+        send(req, res, 200, manifest, contentType("manifest.webmanifest"));
+        return;
+      }
+      if (pathname === "/sw.js") {
+        send(req, res, 200, serviceWorker, contentType("sw.js"));
+        return;
+      }
+      if (pathname.startsWith("/icons/")) {
+        const icon = icons.get(pathname.slice("/icons/".length));
+        if (icon) {
+          send(req, res, 200, icon, "image/png", "public, max-age=86400");
+          return;
+        }
+      }
+      if (pathname.startsWith("/assets/")) {
+        const name = pathname.slice(1);
+        const asset = assets.get(name);
+        if (asset) {
+          send(req, res, 200, asset, contentType(name), "public, max-age=31536000, immutable");
+          return;
+        }
+      }
+      // SPAフォールバック（アセットらしいパスは404のままにする）
+      if (!pathname.includes(".")) {
+        send(req, res, 200, indexHtml, contentType("index.html"));
+        return;
+      }
+      sendJson(req, res, 404, { error: { message: "not found" } });
+      return;
+    }
+    if (req.method === "POST" && pathname === "/actions") {
+      const body = await readJsonBody(req);
+      const action = isObject(body) ? body.action : null;
+      const handler = typeof action === "string" ? actions[action] : undefined;
+      if (!handler) {
+        sendJson(req, res, 400, { error: { message: `unknown action: ${String(action)}` } });
+        return;
+      }
+      const data = handler(isObject(body.args) ? body.args : {});
+      sendJson(req, res, 200, { data });
+      return;
+    }
+    sendJson(req, res, 404, { error: { message: "not found" } });
+  } catch (error) {
+    const status = error?.message === "request too large" ? 413 : 500;
+    if (!res.headersSent) {
+      sendJson(req, res, status, {
+        error: { message: status === 413 ? "request too large" : "internal server error" },
+      });
+    } else {
+      res.end();
+    }
+    console.error(error);
   }
-  if (req.method === "GET" || req.method === "HEAD") {
-    serveStatic(req, res, url.pathname);
-    return;
-  }
-  res.writeHead(405); res.end("method not allowed");
 });
 
-loadData();
-server.listen(PORT, HOST, () => {
-  console.log(`card game online listening on http://${HOST}:${PORT}`);
+server.listen(PORT, () => {
+  console.log(`サティスファクションバトル Ver${VERSION} listening on ${PORT}`);
 });
