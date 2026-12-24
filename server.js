@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.93）
+// サティスファクションバトル公開版サーバー（Ver1.3.94）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・カスタムデッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.93";
+const VERSION = "1.3.94";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
