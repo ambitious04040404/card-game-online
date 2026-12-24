@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.96 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.97 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
@@ -688,7 +688,7 @@ function resolveSelfDamage(s, p, uid, idx, dmg) {
     return null;
   }
   if (idx !== frontBaseIndex(pl))
-    return "自傷先は自分の前方の砦か城から選んでください";
+    return "自傷の受け先は一番手前の砦です（選べません）";
   const wasAccelerated = isAccelerated(s);
   const wasFinalShowdown = isFinalShowdown(s);
   pl.bases[idx] = (pl.bases[idx] ?? 0) - dmg;
@@ -841,7 +841,7 @@ function applyAction(s, p, action, rng = Math.random) {
     }
     if (pend.kind === "selfDamage") {
       if (action.type !== "selfDamage" || p !== pend.player)
-        return "自傷先の選択を待っています";
+        return "自傷ダメージの確定を待っています";
       const err = resolveSelfDamage(s, p, pend.uid, action.idx, pend.dmg);
       if (err)
         return err;
@@ -929,8 +929,8 @@ function applyAction(s, p, action, rng = Math.random) {
         pl.back.push(unit);
       log(s, `${pl.name}：「${c.name}」を${c.haste ? "前衛に召喚（速攻：そのターンからアタックできる）" : "後衛に召喚"}（AP${c.atk}/LP${c.hp}${c.doubleAttackDecisiveOnly ? "・連撃（決戦状態・最終決戦状態のとき）" : c.doubleAttack ? "・連撃" : ""}）`, "summon", { toUids: [card.uid], cardId: card.id });
       if (c.summonSelfDamage) {
-        s.pending = { kind: "selfDamage", player: p, uid: card.uid, dmg: c.summonSelfDamage };
-        log(s, `「${c.name}」の召喚時効果：${pl.name}は自分の前方の砦か城を選んで${c.summonSelfDamage}ダメージを与えてください（砦が壊れた場合、相手は戦利品を得ます）`, "struct");
+        const idx = frontBaseIndex(pl) ?? 2;
+        resolveSelfDamage(s, p, card.uid, idx, c.summonSelfDamage);
       }
       return null;
     }
