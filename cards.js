@@ -1,5 +1,5 @@
-// サティスファクションバトル Ver1.3.92 カード定義（オンライン版から同期）
-export const CARDS = {
+// サティスファクションバトル Ver1.3.93 カード定義（オンライン版から同期）
+var CARDS = {
   "mori-koyosei": {
     name: "森の小妖精",
     type: "unit",
@@ -319,11 +319,23 @@ export const CARDS = {
     cost: 1,
     effect: "相手の砦が1つでも破壊されている場合にのみ発動できる。2枚ドローする"
   },
+  "chiisaki-monotachi-no-funki": {
+    name: "小さき者たちの奮起",
+    type: "spell",
+    cost: 1,
+    effect: "1枚ドローする。自分の前衛・後衛の、2コスト以下で効果がないユニットすべて（トークンは除く）のAPとLPを+1する（永続）"
+  },
   "hono-no-ya": {
     name: "炎の矢",
     type: "spell",
     cost: 2,
-    effect: "相手の前衛のユニット1体に1ダメージを与え、1枚ドローする"
+    effect: "相手の前衛・後衛を問わず、ユニット1体に1ダメージ"
+  },
+  "funsai-no-ichigeki": {
+    name: "粉砕の一撃",
+    type: "spell",
+    cost: 2,
+    effect: "相手の前衛のユニット1体に4ダメージ"
   },
   udon: {
     name: "うどん",
@@ -355,6 +367,12 @@ export const CARDS = {
     cost: 4,
     effect: "前衛・後衛を問わず、ユニット1体に3ダメージ"
   },
+  "sou-soukan-no-arashi": {
+    name: "双風の嵐",
+    type: "spell",
+    cost: 5,
+    effect: "相手の前衛・後衛を問わず、ユニットを2体まで手札に戻す（トークンは消滅する）"
+  },
   "dragon-breath": {
     name: "ドラゴンブレス",
     type: "spell",
@@ -368,7 +386,7 @@ export const CARDS = {
     effect: "相手の前衛・後衛を問わず、すべてのユニットを破壊する"
   }
 };
-export const FLAVOR_TEXTS = {
+var FLAVOR_TEXTS = {
   "mori-koyosei": "森の入口で迷子を見つけると、笑って道を教えてくれる。小さな案内人。",
   "mori-shugohei": "森の境に立つ見張り。鳥のさえずりの変化で、敵の近づく気配を知る。",
   "naegi-seirei": "まだ小さな苗木。けれど根は深く、どんな風にも倒れない。",
@@ -414,17 +432,20 @@ export const FLAVOR_TEXTS = {
   "koyosei-token": "小さな羽で飛び回る妖精。いたずら好きだが、味方には優しい。",
   "koyosei-no-mure": "鈴の音と共に、小妖精たちが一斉に飛び出してくる。",
   "goyoku-na-shukuen": "砦を落とした夜の祝宴は、つい食べ過ぎてしまう。",
+  "chiisaki-monotachi-no-funki": "小さな剣、小さな盾、小さな声。けれど全員で叫べば、城門だって震える。",
   "hono-no-ya": "火矢が夜空を裂く。その一筋が、合図になる。",
+  "funsai-no-ichigeki": "盾ごと砕く一撃。前衛の壁は、この音と共に崩れる。",
   udon: "温かいうどん一杯で、疲れた兵もほっと一息。",
   "soukan-no-kaze": "優しい風が、戦場の喧騒を遠くへ運んでいく。",
   "reito-ice": "冷たくて甘い誘惑。食べ過ぎると頭がキーンとする。",
   "kaen-hosha": "炎の壁が迫る。退くなら、今のうちだ。",
   raigeki: "雷鳴と共に、空から一筋の光が落ちる。",
+  "sou-soukan-no-arashi": "二つの渦が絡み合い、旗も騎士もまとめて遠くへ運んでいく。",
   "dragon-breath": "竜の吐息の前では、どんな陣形も意味をなさない。",
   shuen: "終焉の光が戦場を包む。静寂だけが、後に残る。"
 };
-export const NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "kawabe-no-tatemochi", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
-export const DECK_RECIPES = {
+var NORMAL_DECK = ["hoshikuzu-miko", "mori-koyosei", "jomon-eihei", "kage-okami", "totsugekihei", "mori-shugohei", "sekiheki-golem", "tate-minarai", "kawabe-no-tatemochi", "kogen-yagyu", "iyashi-miko", "minarai-kenshi", "ono-senshi", "jomon-shugozo", "otaate-kishi", "ryu-kihei", "shugo-kishi", "sokenshi", "kyosenshi", "teppeki", "treant", "jujin-senshi", "hono-majutsushi", "daichi-kyojin", "ogon", "kaminari-madoushi", "hakugin", "seiryu", "eiyu-o", "kodai-kyoryu", "hono-no-ya", "hono-no-ya", "raigeki", "raigeki", "kaen-hosha", "kaen-hosha", "dragon-breath", "shuen", "udon", "udon"];
+var DECK_RECIPES = {
   starterAttack: {
     "mori-koyosei": 3,
     "koyosei-no-mure": 1,
@@ -466,22 +487,21 @@ export const DECK_RECIPES = {
   aggro: {
     "hoshikuzu-miko": 3,
     "mori-koyosei": 3,
-    totsugekihei: 2,
-    "kage-okami": 2,
-    "koyosei-no-mure": 2,
+    totsugekihei: 3,
+    "kage-okami": 3,
+    "jomon-eihei": 3,
+    "mori-shugohei": 2,
+    "koyosei-no-mure": 3,
     "goyoku-na-shukuen": 3,
-    "hono-no-ya": 3,
-    "soukan-no-kaze": 3,
+    "chiisaki-monotachi-no-funki": 3,
+    "funsai-no-ichigeki": 3,
+    "soukan-no-kaze": 1,
     "ono-senshi": 3,
-    "minarai-kenshi": 2,
-    "kogen-yagyu": 1,
+    "minarai-kenshi": 1,
     kyosenshi: 3,
-    sokenshi: 2,
-    "ryu-kihei": 2,
-    "hono-majutsushi": 3,
-    "kaminari-madoushi": 1,
-    ogon: 1,
-    raigeki: 1
+    sokenshi: 1,
+    "ryu-kihei": 1,
+    "dragon-breath": 1
   },
   midrange: {
     "hoshikuzu-miko": 2,
@@ -491,30 +511,30 @@ export const DECK_RECIPES = {
     "koyosei-no-mure": 1,
     "goyoku-na-shukuen": 3,
     "reito-ice": 2,
-    "hono-no-ya": 2,
-    udon: 1,
-    "soukan-no-kaze": 3,
+    "funsai-no-ichigeki": 3,
+    "soukan-no-kaze": 2,
     "kogen-yagyu": 1,
     "kaen-hosha": 2,
     sokenshi: 1,
     "ryu-kihei": 2,
     "shugo-kishi": 2,
     "otaate-kishi": 1,
-    raigeki: 2,
+    raigeki: 1,
     "jujin-senshi": 3,
     teppeki: 1,
     ogon: 2,
     "dragon-breath": 1,
     "rengoku-daikenshi": 1,
-    shuen: 2
+    shuen: 2,
+    "sou-soukan-no-arashi": 2
   },
   control: {
     "mori-shugohei": 1,
     "jomon-eihei": 3,
     "koyosei-no-mure": 1,
     "reito-ice": 2,
-    "hono-no-ya": 3,
-    "soukan-no-kaze": 3,
+    "hono-no-ya": 2,
+    "soukan-no-kaze": 2,
     "sekiheki-golem": 2,
     "tate-minarai": 2,
     "kawabe-no-tatemochi": 2,
@@ -532,7 +552,8 @@ export const DECK_RECIPES = {
     seiryu: 1,
     "eiyu-o": 1,
     "suigyoku-kyozo": 1,
-    shuen: 1
+    shuen: 1,
+    "sou-soukan-no-arashi": 2
   },
   ramp: {
     "hoshikuzu-miko": 1,
@@ -566,13 +587,12 @@ export const DECK_RECIPES = {
     "mori-koyosei": 3,
     totsugekihei: 3,
     "kage-okami": 3,
-    "goyoku-na-shukuen": 2,
-    "hono-no-ya": 1,
+    "goyoku-na-shukuen": 1,
+    "funsai-no-ichigeki": 3,
     "soukan-no-kaze": 1,
     "ono-senshi": 3,
     "minarai-kenshi": 3,
     "kogen-yagyu": 3,
-    "kaen-hosha": 1,
     kyosenshi: 3,
     sokenshi: 2,
     "ryu-kihei": 3,
@@ -588,18 +608,19 @@ export const DECK_RECIPES = {
     "koyosei-no-mure": 2,
     "goyoku-na-shukuen": 3,
     "hono-no-ya": 3,
-    "soukan-no-kaze": 3,
+    "soukan-no-kaze": 2,
     "reito-ice": 2,
     "ono-senshi": 1,
     sokenshi: 3,
     "ryu-kihei": 3,
     "shugo-kishi": 2,
     "jujin-senshi": 2,
-    raigeki: 2,
+    raigeki: 1,
     ogon: 2,
     udon: 1,
     "dragon-breath": 1,
-    shuen: 2
+    shuen: 2,
+    "sou-soukan-no-arashi": 2
   },
   aoeTempo: {
     "hoshikuzu-miko": 3,
@@ -609,18 +630,19 @@ export const DECK_RECIPES = {
     "koyosei-no-mure": 2,
     "goyoku-na-shukuen": 3,
     "hono-no-ya": 3,
-    "soukan-no-kaze": 3,
+    "soukan-no-kaze": 2,
     "reito-ice": 2,
     "ono-senshi": 1,
     sokenshi: 2,
     "ryu-kihei": 2,
     "shugo-kishi": 2,
     "kaen-hosha": 2,
-    raigeki: 2,
+    raigeki: 1,
     ogon: 2,
     udon: 1,
     "dragon-breath": 2,
-    shuen: 3
+    shuen: 3,
+    "sou-soukan-no-arashi": 2
   },
   fairyAggro: {
     "mori-koyosei": 3,
@@ -663,7 +685,7 @@ export const DECK_RECIPES = {
     shuen: 2
   }
 };
-export const DECK_TYPES = [
+var DECK_TYPES = [
   {
     id: "starterAttack",
     label: "攻めの騎士団",
@@ -680,19 +702,19 @@ export const DECK_TYPES = [
     id: "aggro",
     label: "アグロ",
     desc: "低コスト・高APで速攻",
-    note: "壁を置かず、低コストで攻撃力の高いユニットを次々に出して、砦を最速で壊しにいく速攻デッキ。「小妖精の群れ」や「送還の風」で盤面を押し切り、決戦状態で余るマナは「黄金騎士団長」につなげます。"
+    note: "低コストのユニットを次々に出して、砦を最速で壊しにいく速攻デッキ。「小さき者たちの奮起」3枚で2コスト以下のユニットを底上げし、「粉砕の一撃」3枚で相手の前衛を砕いて押し切ります。「強欲な祝宴」3枚で手札も補充します。"
   },
   {
     id: "midrange",
     label: "ミッドレンジ",
     desc: "1〜8コストのバランス型",
-    note: "序盤から終盤までまんべんなく戦えるバランス型。相手の大型は「送還の風」で手札に戻し、盤面が広がったら「ドラゴンブレス」で返します。最後は「煉獄の大剣士」などの大型で締めます。攻めと守りを切り替えて戦うデッキです。"
+    note: "序盤から終盤までまんべんなく戦えるバランス型。相手の前衛は「粉砕の一撃」3枚で砕き、大型は「送還の風」で、盤面が広がったら「双風の嵐」2枚でまとめて手札に戻し、「ドラゴンブレス」でも返します。最後は「煉獄の大剣士」などの大型で締めます。攻めと守りを切り替えて戦うデッキです。"
   },
   {
     id: "control",
     label: "コントロール",
     desc: "壁と呪文で受け切る",
-    note: "体力の高い壁と除去呪文で相手の攻めを受け切り、「終焉の光」で盤面を一掃してから大型で反撃する守備型デッキ。「ドラゴンブレス」2枚と「翠玉の守護巨像」が切り札です。"
+    note: "体力の高い壁と除去呪文で相手の攻めを受け切り、「終焉の光」で盤面を一掃してから大型で反撃する守備型デッキ。「双風の嵐」2枚で相手の盤面を手札に戻し、「ドラゴンブレス」2枚と「翠玉の守護巨像」が切り札です。"
   },
   {
     id: "ramp",
@@ -704,19 +726,19 @@ export const DECK_TYPES = [
     id: "strongest",
     label: "ミドルアグロ",
     desc: "アグロ改・小妖精の群れ2枚",
-    note: "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「火炎放射」で相手の前衛を押し切ります。"
+    note: "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「粉砕の一撃」3枚で相手の前衛を押し切ります。"
   },
   {
     id: "second-strongest",
     label: "呪文テンポ",
     desc: "呪文厚めのテンポ型",
-    note: "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と「終焉の光」2枚で締めます。受け側のデッキに強いのが特長です。"
+    note: "アグロでも受けでもない呪文テンポ型。「炎の矢」「送還の風」「冷凍アイス」などの呪文で盤面をずらしながら攻め、「双風の嵐」2枚で相手の盤面をまとめて戻し、「強欲な祝宴」で手札を補充します。終盤は「黄金騎士団長」と「終焉の光」2枚で締めます。受け側のデッキに強いのが特長です。"
   },
   {
     id: "aoeTempo",
     label: "全体除去テンポ",
     desc: "全体除去7枚・呪文23枚のテンポ型",
-    note: "「呪文テンポ」から双剣士1枚・竜騎兵1枚・獣人戦士2枚を切り、火炎放射2枚・ドラゴンブレス1枚・終焉の光1枚を追加した全体除去増量型（ユニット17枚＋呪文23枚）。「炎の矢」3枚・「送還の風」3枚・「冷凍アイス」2枚・「強欲な祝宴」3枚でテンポと手札を稼ぎ、火炎放射2枚・ドラゴンブレス2枚・終焉の光3枚で盤面を何度も返してから「黄金騎士団長」で締めます。盤面で戦う力は「呪文テンポ」より弱く、試合は少し長めです。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
+    note: "「呪文テンポ」から双剣士1枚・竜騎兵1枚・獣人戦士2枚を切り、火炎放射2枚・ドラゴンブレス1枚・終焉の光1枚を追加した全体除去増量型（ユニット17枚＋呪文23枚）。「炎の矢」3枚・「送還の風」2枚・「冷凍アイス」2枚で盤面をずらし、「強欲な祝宴」3枚で手札を補充し、火炎放射2枚・「双風の嵐」2枚・ドラゴンブレス2枚・終焉の光3枚で盤面を何度も返してから「黄金騎士団長」で締めます。盤面で戦う力は「呪文テンポ」より弱く、試合は少し長めです。CPUが使う場合はミッドレンジ寄りの方針でプレイします。"
   },
   {
     id: "fairyAggro",
@@ -731,3 +753,10 @@ export const DECK_TYPES = [
     note: "最強CPUが使う用に作った、決戦の覇竜3枚を主役にしたデッキ（ユニット26枚＋呪文14枚）。壁と除去・ドロー呪文で決戦状態まで耐え、「送還の風」でガードをどかして覇竜の【連撃】を通します。挑戦モードの最終段階で最強CPUが使います（自分で使ってもよいです）。"
   }
 ];
+export {
+  CARDS,
+  DECK_RECIPES,
+  DECK_TYPES,
+  FLAVOR_TEXTS,
+  NORMAL_DECK
+};

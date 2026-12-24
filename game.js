@@ -1,48 +1,46 @@
-// サティスファクションバトル Ver1.3.92 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.93 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK } from "./cards.js";
-
-export { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK };
-export { DECK_TYPES } from "./cards.js";
-export function defOf(s, id) {
+import { DECK_TYPES } from "./cards.js";
+function defOf(s, id) {
   return s?.customCards?.[id] ?? CARDS[id];
 }
-export function cardName(id, s) {
+function cardName(id, s) {
   return defOf(s, id)?.name ?? id;
 }
-export function spellEffectId(s, id) {
+function spellEffectId(s, id) {
   return defOf(s, id)?.spellEffectId ?? id;
 }
-export function bothBasesDown(pl) {
+function bothBasesDown(pl) {
   return pl.bases[0] <= 0 && pl.bases[1] <= 0;
 }
-export function isAccelerated(s) {
+function isAccelerated(s) {
   return bothBasesDown(s.players[0]) || bothBasesDown(s.players[1]);
 }
-export function isFinalShowdown(s) {
+function isFinalShowdown(s) {
   return bothBasesDown(s.players[0]) && bothBasesDown(s.players[1]);
 }
-export function battleStateKind(s) {
+function battleStateKind(s) {
   if (isFinalShowdown(s))
     return "final";
   if (isAccelerated(s))
     return "decisive";
   return "normal";
 }
-export function battleStateLabel(s) {
+function battleStateLabel(s) {
   const kind = battleStateKind(s);
   return kind === "final" ? "最終決戦状態" : kind === "decisive" ? "決戦状態" : "通常状態";
 }
-export function castleAttackDamage(s, attacker) {
+function castleAttackDamage(s, attacker) {
   return attacker.atk + (isFinalShowdown(s) ? 1 : 0);
 }
-export function isDecisiveManaActive(s) {
+function isDecisiveManaActive(s) {
   if (!isAccelerated(s))
     return false;
   if (s.decisiveManaActive === undefined && s.decisiveManaPendingFor === undefined)
     return true;
   return !!s.decisiveManaActive;
 }
-export function energyIncome(s, player) {
+function energyIncome(s, player) {
   if (isDecisiveManaActive(s))
     return 4;
   const pendingFor = s.decisiveManaPendingFor;
@@ -60,7 +58,7 @@ function scheduleDecisiveMana(s, breaker) {
   s.decisiveManaActive = false;
   s.decisiveManaPendingFor = breaker;
 }
-export function effectiveCost(s, p, cardId) {
+function effectiveCost(s, p, cardId) {
   const c = defOf(s, cardId);
   if (!c)
     return 99;
@@ -71,7 +69,7 @@ export function effectiveCost(s, p, cardId) {
     return c.cost;
   return Math.max(1, c.cost - (op.front.length + op.back.length));
 }
-export function findUnit(s, uid) {
+function findUnit(s, uid) {
   for (let p = 0;p < 2; p++) {
     const pl = s.players[p];
     if (!pl)
@@ -84,20 +82,20 @@ export function findUnit(s, uid) {
   }
   return null;
 }
-export function eligibleGuards(s, p, excludeUid) {
+function eligibleGuards(s, p, excludeUid) {
   const pl = s.players[p];
   if (!pl)
     return [];
   return pl.front.filter((u) => !u.token && u.attacksUsed === 0 && !u.guarded && u.uid !== excludeUid);
 }
-export function frontBaseIndex(pl) {
+function frontBaseIndex(pl) {
   if (pl.bases[0] > 0)
     return 0;
   if (pl.bases[1] > 0)
     return 1;
   return null;
 }
-export function cantAttackActive(s, u, owner) {
+function cantAttackActive(s, u, owner) {
   if (!u.cantAttackTurn)
     return false;
   const pl = s.players[owner];
@@ -105,16 +103,16 @@ export function cantAttackActive(s, u, owner) {
     return false;
   return u.cantAttackTurn > pl.turnCount || u.cantAttackTurn === pl.turnCount && s.current === owner;
 }
-export function maxAttacks(s, u) {
+function maxAttacks(s, u) {
   const def = defOf(s, u.id);
   if (def?.doubleAttackDecisiveOnly)
     return isAccelerated(s) ? 2 : 1;
   return u.doubleAttack || def?.doubleAttack ? 2 : 1;
 }
-export function hasDecisiveOnlyDoubleAttack(s, u) {
+function hasDecisiveOnlyDoubleAttack(s, u) {
   return !!defOf(s, u.id)?.doubleAttackDecisiveOnly;
 }
-export function forcedSecondAttackOf(s) {
+function forcedSecondAttackOf(s) {
   const forced = s.forcedSecondAttack;
   if (!forced || s.phase === "over")
     return null;
@@ -123,7 +121,7 @@ export function forcedSecondAttackOf(s) {
     return null;
   return { player: forced.player, unit };
 }
-export function decisionPlayer(s) {
+function decisionPlayer(s) {
   if (s.phase === "over")
     return null;
   if (s.pending) {
@@ -144,8 +142,8 @@ export function decisionPlayer(s) {
     return null;
   return forcedSecondAttackOf(s)?.player ?? s.current;
 }
-let logQuiet = false;
-export function setLogQuiet(quiet) {
+var logQuiet = false;
+function setLogQuiet(quiet) {
   logQuiet = quiet;
 }
 function log(s, text, kind = "system", fx) {
@@ -169,7 +167,7 @@ function shuffle(a, rng) {
   }
   return a;
 }
-export function deckIdsFor(kind) {
+function deckIdsFor(kind) {
   const recipe = DECK_RECIPES[kind];
   if (!recipe)
     return NORMAL_DECK.slice();
@@ -179,7 +177,7 @@ export function deckIdsFor(kind) {
       list.push(id);
   return list;
 }
-export function validateDeckIds(ids, customCards) {
+function validateDeckIds(ids, customCards) {
   if (ids.length !== 40)
     return "デッキは40枚ちょうどにしてください";
   const custom = Array.isArray(customCards) ? Object.fromEntries(customCards.map((c) => [c.id, c])) : customCards ?? {};
@@ -194,7 +192,7 @@ export function validateDeckIds(ids, customCards) {
   }
   return null;
 }
-export function validateDraftDeckIds(ids) {
+function validateDraftDeckIds(ids) {
   if (ids.length !== 30)
     return "2ピックデッキは30枚ちょうどにしてください";
   const counts = new Map;
@@ -231,7 +229,7 @@ function newPlayer(name, deckType, deckLabel) {
     counterBoosted: false
   };
 }
-export function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, customCards) {
+function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, customCards) {
   const s = {
     players: [newPlayer(names[0], deckTypes[0], deckLabels[0]), newPlayer(names[1], deckTypes[1], deckLabels[1])],
     firstPlayer: rng() < 0.5 ? 0 : 1,
@@ -341,12 +339,22 @@ function nextTurn(s) {
     s.turnNumber++;
   startTurn(s, next);
 }
-export function spellTargetUids(s, p, spellId) {
+function isFunkiTarget(s, u) {
+  if (u.token)
+    return false;
+  const def = defOf(s, u.id);
+  if (!def || def.type !== "unit" || def.cost > 2)
+    return false;
+  return !def.effect && !def.doubleAttack && !def.doubleAttackDecisiveOnly && !def.haste && !def.summonSelfDamage;
+}
+function spellTargetUids(s, p, spellId) {
   const me = s.players[p];
   const op = s.players[1 - p];
   const all = (pl) => pl.front.concat(pl.back).map((u) => u.uid);
   switch (spellEffectId(s, spellId)) {
     case "hono-no-ya":
+      return { needsTarget: true, multi: 1, uids: all(op) };
+    case "funsai-no-ichigeki":
       return { needsTarget: true, multi: 1, uids: op.front.map((u) => u.uid) };
     case "raigeki":
       return { needsTarget: true, multi: 1, uids: all(me).concat(all(op)) };
@@ -354,13 +362,15 @@ export function spellTargetUids(s, p, spellId) {
       return { needsTarget: true, multi: 2, uids: all(me) };
     case "soukan-no-kaze":
       return { needsTarget: true, multi: 1, uids: all(op) };
+    case "sou-soukan-no-arashi":
+      return { needsTarget: true, multi: 2, uids: all(op) };
     case "reito-ice":
       return { needsTarget: true, multi: 1, uids: all(op) };
     default:
       return { needsTarget: false, multi: 0, uids: [] };
   }
 }
-export function canPlayReason(s, p, card) {
+function canPlayReason(s, p, card) {
   const pl = s.players[p];
   const op = s.players[1 - p];
   const c = defOf(s, card.id);
@@ -383,7 +393,7 @@ export function canPlayReason(s, p, card) {
     return `マナが足りません（必要${eff}${eff < c.cost ? `・基本${c.cost}から軽減` : ""}／現在${pl.energy}）`;
   if (spellEffectId(s, card.id) === "goyoku-na-shukuen" && op.bases.every((b) => b > 0))
     return "相手の砦がまだ1つも破壊されていません";
-  if ((spellEffectId(s, card.id) === "hono-no-ya" || spellEffectId(s, card.id) === "dragon-breath") && op.front.length === 0)
+  if ((spellEffectId(s, card.id) === "funsai-no-ichigeki" || spellEffectId(s, card.id) === "dragon-breath") && op.front.length === 0)
     return "相手の前衛にユニットがいません";
   if (spellEffectId(s, card.id) === "kaen-hosha" && op.front.length === 0 && !op.back.some((u) => u.hp <= 1))
     return "相手の前衛にユニットがおらず、後衛にもLP1以下のユニットがいません";
@@ -427,12 +437,30 @@ function castSpell(s, p, card, targetUids) {
         target.hp -= 1;
         causes.set(target.uid, cause);
       }
-      drawCards(s, p, 1);
-      log(s, `「${target ? cardName(target.id, s) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）を与え、1枚ドロー`, "spell", { toUids: target ? [target.uid] : [] });
+      log(s, `「${target ? cardName(target.id, s) : ""}」に1ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell", { toUids: target ? [target.uid] : [] });
+      break;
+    case "funsai-no-ichigeki":
+      if (target) {
+        target.hp -= 4;
+        causes.set(target.uid, cause);
+      }
+      log(s, `「${target ? cardName(target.id, s) : ""}」に4ダメージ（残りLP${Math.max(target?.hp ?? 0, 0)}）`, "spell", { toUids: target ? [target.uid] : [] });
       break;
     case "goyoku-na-shukuen": {
       const drawn = drawCards(s, p, 2);
       log(s, `${drawn}枚ドローした（手札${pl.hand.length}枚）`, "spell");
+      break;
+    }
+    case "chiisaki-monotachi-no-funki": {
+      const buffed = pl.front.concat(pl.back).filter((u) => isFunkiTarget(s, u));
+      for (const u of buffed) {
+        u.atk += 1;
+        u.hp += 1;
+        u.maxHp += 1;
+        u.buffCount = (u.buffCount ?? 0) + 1;
+      }
+      drawCards(s, p, 1);
+      log(s, buffed.length ? `自分の2コスト以下で効果がないユニット${buffed.length}体（${buffed.map((u) => `「${cardName(u.id, s)}」`).join("、")}）のAPとLPを+1した（永続）。1枚ドロー` : `対象になるユニット（2コスト以下で効果がないユニット、トークン除く）がいなかった。1枚ドロー`, "spell", { toUids: buffed.map((u) => u.uid) });
       break;
     }
     case "raigeki":
@@ -481,6 +509,22 @@ function castSpell(s, p, card, targetUids) {
           log(s, `相手の${row}「${cardName(target.id, s)}」（コスト${cost}）を手札に戻した（5コスト以下のため補償なし）`, "spell");
         }
       }
+      break;
+    }
+    case "sou-soukan-no-arashi": {
+      const parts = [];
+      for (const u of targets) {
+        const row = op.front.some((x) => x.uid === u.uid) ? "前衛" : "後衛";
+        op.front = op.front.filter((x) => x.uid !== u.uid);
+        op.back = op.back.filter((x) => x.uid !== u.uid);
+        if (u.token) {
+          parts.push(`相手の${row}「${cardName(u.id, s)}」（トークン）は消滅した`);
+        } else {
+          op.hand.push({ uid: u.uid, id: u.id });
+          parts.push(`相手の${row}「${cardName(u.id, s)}」（コスト${defOf(s, u.id)?.cost ?? 0}）を手札に戻した`);
+        }
+      }
+      log(s, `${parts.join("／")}（補償マナなし）`, "spell");
       break;
     }
     case "reito-ice":
@@ -674,7 +718,7 @@ function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
   if (s.phase !== "over")
     nextTurn(s);
 }
-export function applyDisconnectWin(s, claimant) {
+function applyDisconnectWin(s, claimant) {
   if (s.phase === "over")
     return "バトルは終了しています";
   const loser = s.players[1 - claimant];
@@ -687,7 +731,7 @@ export function applyDisconnectWin(s, claimant) {
   log(s, `${loser.name}の接続が確認できないため、${winner.name}の不戦勝！${winner.name}の勝利！`, "struct");
   return null;
 }
-export function applyAction(s, p, action, rng = Math.random) {
+function applyAction(s, p, action, rng = Math.random) {
   if (s.phase === "over")
     return "バトルは終了しています";
   const pl = s.players[p];
@@ -961,7 +1005,7 @@ export function applyAction(s, p, action, rng = Math.random) {
       return "今はその操作はできません";
   }
 }
-export function viewFor(s, seat) {
+function viewFor(s, seat) {
   const opp = s.players[1 - seat];
   const hideOppDeck = (text) => opp && opp.deckLabel ? text.split(`${opp.name}：${opp.deckLabel}`).join(opp.name) : text;
   const players = s.players.map((pl, i) => {
@@ -987,3 +1031,41 @@ export function viewFor(s, seat) {
     pending: s.pending ? { ...s.pending } : null
   };
 }
+export {
+  CARDS,
+  DECK_RECIPES,
+  DECK_TYPES,
+  FLAVOR_TEXTS,
+  NORMAL_DECK,
+  applyAction,
+  applyDisconnectWin,
+  battleStateKind,
+  battleStateLabel,
+  bothBasesDown,
+  canPlayReason,
+  cantAttackActive,
+  cardName,
+  castleAttackDamage,
+  createGame,
+  decisionPlayer,
+  deckIdsFor,
+  defOf,
+  effectiveCost,
+  eligibleGuards,
+  energyIncome,
+  findUnit,
+  forcedSecondAttackOf,
+  frontBaseIndex,
+  hasDecisiveOnlyDoubleAttack,
+  isAccelerated,
+  isDecisiveManaActive,
+  isFinalShowdown,
+  isFunkiTarget,
+  maxAttacks,
+  setLogQuiet,
+  spellEffectId,
+  spellTargetUids,
+  validateDeckIds,
+  validateDraftDeckIds,
+  viewFor
+};
