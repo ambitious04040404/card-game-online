@@ -1,0 +1,12 @@
+rank_by_aggro_winrate,opponent,games,aggro_wins,aggro_losses,draws,aggro_win_rate,avg_turns,aggro_decisions,decision_mean_ms,decision_p95_ms_max_of_games,decision_max_ms,over_5100
+1,midrange,4,4,0,0,1.0,13.0,208,680.9,2679,2698,0
+2,starterAttack,4,3,1,0,0.75,11.5,192,563.4,2668,2688,0
+3,starterDefense,4,3,1,0,0.75,10.5,196,664.4,2670,2699,0
+4,control,4,3,1,0,0.75,10.75,199,614.3,2662,2698,0
+5,ramp,4,3,1,0,0.75,9.25,154,657.6,2684,2765,0
+6,strongest,4,3,1,0,0.75,8.0,144,699.0,2701,2703,0
+7,fairyAggro,4,3,1,0,0.75,9.5,177,618.3,2690,2705,0
+8,aggro,4,2,2,0,0.5,9.0,168,657.5,2703,2724,0
+9,second-strongest,4,2,2,0,0.5,8.5,134,563.8,2666,2695,0
+10,aoeTempo,4,2,2,0,0.5,14.0,206,759.8,2652,2702,0
+11,haryu,4,2,2,0,0.5,15.0,233,761.6,2699,2731,0

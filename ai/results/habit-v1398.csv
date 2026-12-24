@@ -1,0 +1,13 @@
+run,seed,action_type,action_json,thinking_ms,proxy_score_after_action
+0,777000,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2722,144.165
+1,777001,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2775,144.165
+2,777002,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2702,144.165
+3,777003,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2705,144.165
+4,777004,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",1406,144.165
+5,777005,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2601,144.165
+6,777006,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2776,144.165
+7,777007,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2696,144.165
+8,777008,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2020,144.165
+9,777009,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",1377,144.165
+10,777010,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2111,144.165
+11,777011,cast,"{""type"":""cast"",""uid"":25,""targets"":[]}",2774,144.165
