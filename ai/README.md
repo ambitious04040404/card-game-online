@@ -156,3 +156,15 @@ node ai/scripts/habit.mjs --runs 12 --seed-base 777000 \
 - カード・デッキ・ルール変更なし。相手の非公開情報は使わない
   (CPU本体の決定化は公開情報とプリセット採用率からの推測のみ)。
 - 個人情報収集・外部送信なし。思考時間は上限5.1秒の内側 (通常最大2.6秒/プラン)。
+
+## Stage 1B + Candidate A (2026-12-25)
+
+詳細は `ai/docs/stage1b-candidate-a-report.md`。要点:
+
+- バンドルCPUとの行動一致率 25/42 (59.5%)。自己対照と同水準で、
+  完全同一性は未証明。「同時期ソース代理基準」の呼称を維持。
+- 検証: `node ai/scripts/verify-dist.mjs` / `node ai/scripts/verify-ai.mjs` とも PASSED。
+- 総当たり220試合の暫定順位は fairyAggro 1位、aggro は aoeTempo と同率2位。
+- Candidate A (確定リーサル・攻撃順、master+aggro ゲート付き) は
+  paired 44試合で基準30勝14敗に対し27勝17敗。改善は確認できず、採用しない。
+- 単独首位・癖耐性は未確認。公開版への統合は別途承認が必要。
