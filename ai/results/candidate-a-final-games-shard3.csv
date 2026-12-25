@@ -1,0 +1,12 @@
+deck_a,deck_b,game,seed,seat_a,a_first,result,winner_seat,win_reason,turns,steps,wall_ms,cpu_a,cpu_b,decisions_a,mean_ms_a,p95_ms_a,max_ms_a,over_5100_a,decisions_b,mean_ms_b,p95_ms_b,max_ms_b,over_5100_b
+aggro,starterAttack,3,20261618,1,1,A_win,1,castle,6,49,40498,candidate-a,baseline-master,28,803.1,2690.5,2693.4,0,21,853.9,2715.3,2719.6,0
+aggro,starterDefense,3,20271618,1,1,A_win,1,castle,11,88,61792,candidate-a,baseline-master,53,630.1,2688,2696.9,0,35,811.3,2697,2707.7,0
+aggro,aggro,3,20281618,1,1,B_win,0,castle,12,105,81513,candidate-a,candidate-a,53,776.2,2700.6,2892.9,0,52,776.4,2790.2,2797.2,0
+aggro,midrange,3,20291618,1,1,A_win,1,castle,13,105,76989,candidate-a,baseline-master,57,681,2707.6,2790.2,0,48,795.2,2708.6,2808.9,0
+aggro,control,3,20301618,1,1,A_win,1,castle,12,97,82416,candidate-a,baseline-master,57,763,2699.7,2712.9,0,40,973.1,2707.6,2782.5,0
+aggro,ramp,3,20311618,1,1,B_win,0,castle,12,105,79416,candidate-a,baseline-master,55,789.8,2766.8,2803.2,0,50,719.6,2690.3,2772,0
+aggro,strongest,3,20321618,1,1,A_win,1,castle,9,77,57080,candidate-a,baseline-master,43,721.7,2688.5,2792,0,34,765.9,2697.8,2700.8,0
+aggro,second-strongest,3,20331618,1,1,B_win,0,castle,10,87,72700,candidate-a,baseline-master,43,850.5,2689.7,2704.9,0,44,821.1,2686.9,2718.3,0
+aggro,aoeTempo,3,20341618,1,1,B_win,0,castle,16,108,96901,candidate-a,baseline-master,47,1010.5,2704.5,2773.1,0,61,810,2700.1,2795.3,0
+aggro,fairyAggro,3,20351618,1,1,B_win,0,castle,18,120,106276,candidate-a,baseline-master,61,880.6,2685.2,2708,0,59,890.9,2684.3,2691.4,0
+aggro,haryu,3,20361618,1,1,A_win,1,castle,7,57,37299,candidate-a,baseline-master,38,494,2685.5,2693.2,0,19,975,2695.7,2695.7,0

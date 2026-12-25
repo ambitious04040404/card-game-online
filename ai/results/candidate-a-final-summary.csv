@@ -1,0 +1,12 @@
+opponent,games,candidate_wins,candidate_losses,draws,score_rate,first_games,first_wins,second_games,second_wins,avg_turns
+starterAttack,4,3,1,0,0.75,2,2,2,1,10.25
+starterDefense,4,4,0,0,1,2,2,2,2,10
+aggro,4,2,2,0,0.5,2,0,2,2,9.75
+midrange,4,3,1,0,0.75,2,2,2,1,13.5
+control,4,4,0,0,1,2,2,2,2,12.5
+ramp,4,2,2,0,0.5,2,0,2,2,9.5
+strongest,4,3,1,0,0.75,2,2,2,1,9
+second-strongest,4,2,2,0,0.5,2,1,2,1,10.75
+aoeTempo,4,0,4,0,0,2,0,2,0,14
+fairyAggro,4,2,2,0,0.5,2,0,2,2,14.5
+haryu,4,2,2,0,0.5,2,1,2,1,10.5
