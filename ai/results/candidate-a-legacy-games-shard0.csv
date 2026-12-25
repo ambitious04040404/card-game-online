@@ -1,0 +1,5 @@
+deck_a,deck_b,game,seed,seat_a,a_first,result,winner_seat,win_reason,turns,steps,wall_ms,cpu_a,cpu_b,decisions_a,mean_ms_a,p95_ms_a,max_ms_a,over_5100_a,decisions_b,mean_ms_b,p95_ms_b,max_ms_b,over_5100_b
+aggro,aggro,0,550000,0,1,A_win,0,castle,8,84,33200,candidate-a,legacy-heuristic,44,753.9,2632.2,2678.8,0,40,0.3,0.6,7,0
+aggro,aggro,2,550262,0,0,B_win,1,castle,9,71,23498,candidate-a,legacy-heuristic,31,757.8,2628.1,2668.5,0,40,0.1,0.5,4.1,0
+aggro,aggro,4,550524,0,1,A_win,0,castle,9,86,31090,candidate-a,legacy-heuristic,46,675.8,2674.1,2687.5,0,40,0,0.1,0.3,0
+aggro,aggro,6,550786,0,0,A_win,0,castle,5,48,17999,candidate-a,legacy-heuristic,27,666.6,2690.1,2696.8,0,21,0,0.1,0.1,0

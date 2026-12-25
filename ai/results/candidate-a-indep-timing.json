@@ -1,0 +1,26 @@
+{
+  "mode": "candidate-indep",
+  "games": 16,
+  "clock": "performance.now() (単調時計), 判断単位",
+  "sideA": {
+    "count": 798,
+    "meanMs": 733.4,
+    "p95Ms": 2694.3,
+    "maxMs": 2808.1,
+    "over5100": 0
+  },
+  "sideB": {
+    "count": 671,
+    "meanMs": 822.7,
+    "p95Ms": 2697,
+    "maxMs": 2800.8,
+    "over5100": 0
+  },
+  "combined": {
+    "count": 1469,
+    "meanMs": 774.2,
+    "p95Ms": 2696.4,
+    "maxMs": 2808.1,
+    "over5100": 0
+  }
+}

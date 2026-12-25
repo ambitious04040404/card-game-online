@@ -1,0 +1,26 @@
+{
+  "mode": "candidate-legacy",
+  "games": 8,
+  "clock": "performance.now() (単調時計), 判断単位",
+  "sideA": {
+    "count": 308,
+    "meanMs": 730.9,
+    "p95Ms": 2678.8,
+    "maxMs": 2703,
+    "over5100": 0
+  },
+  "sideB": {
+    "count": 291,
+    "meanMs": 0.1,
+    "p95Ms": 0.3,
+    "maxMs": 8.3,
+    "over5100": 0
+  },
+  "combined": {
+    "count": 599,
+    "meanMs": 375.9,
+    "p95Ms": 2632.2,
+    "maxMs": 2703,
+    "over5100": 0
+  }
+}
