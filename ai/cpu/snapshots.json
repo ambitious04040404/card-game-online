@@ -1,1 +1,58 @@
-{"baselineCommit":"bcaf4abd94692938da7ec7482beb97062efef355","baselineVersion":"1.3.98","rules":["新しい候補を作るたびに識別子・元コミット・sha256・変更点を追記する","既存スナップショットは上書きしない (比較の固定相手として残す)","候補評価は固定相手・局面集全体で行い、単一相手の勝率だけで採用しない"],"snapshots":[{"budget":"1プラン最大2600ms / ガード1300ms / 迎撃1100ms / 再計画1300ms (上限条件5.1秒の内側)","description":"Ver1.3.98時点の最強CPU (master, 探索エンジン)。オンライン版スペース server/src/ai.ts のスナップショットで、import先だけ基準版 game.js に書き換え。思考ロジック無変更。","entryPoints":["cpuNextAction","cpuNextActionAsync","cpuNextActionLegacy","evaluateState","setCpuSearchSeed"],"id":"ai-cpu-v1398-bcaf","runtime":"ai/cpu/ai.mjs","sha256":{"ai/cpu/ai.mjs":"07ba5e9d2c1f9e2ec8e423e7dcf79e1432a866bc58f0ebc822c3340b3301e4b4","ai/cpu/ai.ts":"5e9151117f1e924b1640dc75eae7218a4e5b35b1cb38bef421b9bf9a5f4c0902","cards.js":"41c6b1546da43800abd00214fa0faa26e9a23788cb14a44a91bad18599621157","game.js":"3cd7a0585ef95a07e32e69fd54dd3e5c17ba21b6a5e5ad3d493cf072f879a05b"},"source":"ai/cpu/ai.ts"},{"description":"旧CPU (固定優先順位ヒューリスティック)。ai/cpu/ai.mjs 内の cpuNextActionLegacy。過去CPUとの比較相手として保存。","entryPoints":["cpuNextActionLegacy"],"id":"legacy-heuristic","runtime":"ai/cpu/ai.mjs","source":"ai/cpu/ai.ts (cpuNextActionLegacy)"}]}
+{
+  "baselineCommit": "bcaf4abd94692938da7ec7482beb97062efef355",
+  "baselineVersion": "1.3.98",
+  "rules": [
+    "新しい候補を作るたびに識別子・元コミット・sha256・変更点を追記する",
+    "既存スナップショットは上書きしない (比較の固定相手として残す)",
+    "候補評価は固定相手・局面集全体で行い、単一相手の勝率だけで採用しない"
+  ],
+  "snapshots": [
+    {
+      "budget": "1プラン最大2600ms / ガード1300ms / 迎撃1100ms / 再計画1300ms (上限条件5.1秒の内側)",
+      "description": "Ver1.3.98時点の最強CPU (master, 探索エンジン)。オンライン版スペース server/src/ai.ts のスナップショットで、import先だけ基準版 game.js に書き換え。思考ロジック無変更。",
+      "entryPoints": [
+        "cpuNextAction",
+        "cpuNextActionAsync",
+        "cpuNextActionLegacy",
+        "evaluateState",
+        "setCpuSearchSeed"
+      ],
+      "id": "ai-cpu-v1398-bcaf",
+      "runtime": "ai/cpu/ai.mjs",
+      "sha256": {
+        "ai/cpu/ai.mjs": "07ba5e9d2c1f9e2ec8e423e7dcf79e1432a866bc58f0ebc822c3340b3301e4b4",
+        "ai/cpu/ai.ts": "5e9151117f1e924b1640dc75eae7218a4e5b35b1cb38bef421b9bf9a5f4c0902",
+        "cards.js": "41c6b1546da43800abd00214fa0faa26e9a23788cb14a44a91bad18599621157",
+        "game.js": "3cd7a0585ef95a07e32e69fd54dd3e5c17ba21b6a5e5ad3d493cf072f879a05b"
+      },
+      "source": "ai/cpu/ai.ts"
+    },
+    {
+      "description": "旧CPU (固定優先順位ヒューリスティック)。ai/cpu/ai.mjs 内の cpuNextActionLegacy。過去CPUとの比較相手として保存。",
+      "entryPoints": [
+        "cpuNextActionLegacy"
+      ],
+      "id": "legacy-heuristic",
+      "runtime": "ai/cpu/ai.mjs",
+      "source": "ai/cpu/ai.ts (cpuNextActionLegacy)"
+    },
+    {
+      "id": "candidate-a-lethal-attack-order",
+      "description": "Candidate A: 確定リーサル見落とし削減+攻撃順微調整。level=masterかつdeckType=aggro、かつsetCandidateAEnabled(true)のときだけ有効な明示的ゲート付き。基準スナップショットは上書きしない。",
+      "runtime": "ai/cpu/candidate-a.mjs",
+      "source": "ai/cpu/ai.mjs (ai-cpu-v1398-bcaf) のコピー",
+      "sha256": {
+        "ai/cpu/candidate-a.mjs": "4a4a476f8262c7a84961ba2dd4f997fc1ebd84ae033059493e18833136063279"
+      },
+      "entryPoints": [
+        "cpuNextAction",
+        "setCandidateAEnabled",
+        "isCandidateAGateActive",
+        "getLastRootCandidates",
+        "cpuLegalActions"
+      ],
+      "budget": "基準版と同じ (1プラン最大2600ms等、上限5.1秒の内側)。リーサル探索の配分のみ50%->60% (ゲートON時)。",
+      "label": "同時期ソース代理基準に対する候補 (公開版基準ではない)"
+    }
+  ]
+}
