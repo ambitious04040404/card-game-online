@@ -1,0 +1,12 @@
+rank,deck,games,wins,losses,draws,score,score_rate,first_games,first_wins,second_games,second_wins
+1,fairyAggro,40,28,12,0,28,0.7,20,17,20,11
+2,aggro,40,26,14,0,26,0.65,20,17,20,9
+3,aoeTempo,40,26,14,0,26,0.65,20,13,20,13
+4,second-strongest,40,25,15,0,25,0.625,20,14,20,11
+5,midrange,40,21,19,0,21,0.525,20,13,20,8
+6,haryu,40,19,21,0,19,0.475,20,12,20,7
+7,starterAttack,40,17,23,0,17,0.425,20,10,20,7
+8,strongest,40,16,24,0,16,0.4,20,10,20,6
+9,control,40,15,25,0,15,0.375,20,9,20,6
+10,ramp,40,14,26,0,14,0.35,20,9,20,5
+11,starterDefense,40,13,27,0,13,0.325,20,11,20,2

@@ -1,0 +1,5 @@
+opponent,game,seed,csv_result,rerun1_result,rerun2_result,result_matches_csv,trace_identical,first_trace_diff_index,trace_len1,trace_len2
+strongest,2,20321487,aggro_loss,A_win,B_win,0,0,4,63,81
+strongest,3,20321618,aggro_win,A_win,A_win,1,0,2,60,57
+second-strongest,0,20331225,aggro_win,A_win,A_win,1,0,4,66,64
+second-strongest,1,20331356,aggro_loss,A_win,B_win,0,0,3,78,59

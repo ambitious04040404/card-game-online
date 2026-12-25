@@ -1,0 +1,26 @@
+{
+  "mode": "round-robin",
+  "games": 220,
+  "clock": "performance.now() (単調時計), 判断単位",
+  "sideA": {
+    "count": 10809,
+    "meanMs": 821.7,
+    "p95Ms": 2697.4,
+    "maxMs": 3102.6,
+    "over5100": 0
+  },
+  "sideB": {
+    "count": 10888,
+    "meanMs": 843.3,
+    "p95Ms": 2698.2,
+    "maxMs": 3203.3,
+    "over5100": 0
+  },
+  "combined": {
+    "count": 21697,
+    "meanMs": 832.5,
+    "p95Ms": 2697.9,
+    "maxMs": 3203.3,
+    "over5100": 0
+  }
+}
