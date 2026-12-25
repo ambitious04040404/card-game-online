@@ -1,0 +1,12 @@
+category,index,opponent,turn,distinct_actions,top_action,top_share,entropy_bits,mean_top_diff,lethal_runs,decisions,mean_ms,p95_ms,max_ms,over_5100
+lethal,0,control,5,3,"{""type"":""summon"",""uid"":17}",0.85,0.748,62262.071,0,20,1879.8,2700.6,2700.6,0
+lethal,2,control,6,1,"{""type"":""attack"",""uid"":15,""target"":{""kind"":""hq""}}",1,0,,20,20,5.8,72.4,72.4,0
+attack-order,1,ramp,3,3,"{""type"":""attack"",""uid"":81,""target"":{""kind"":""unit"",""uid"":41}}",0.75,1.054,60.788,0,20,2654.4,2722,2722,0
+guard-break,0,ramp,3,1,"{""type"":""summon"",""uid"":37}",1,0,,0,20,2626.1,2667.2,2667.2,0
+guard-break,2,control,7,2,"{""type"":""cast"",""uid"":24,""targets"":[]}",0.95,0.286,48.939,0,20,2655.1,2701.7,2701.7,0
+removal,1,aoeTempo,4,5,"{""type"":""summon"",""uid"":11}",0.5,1.923,56.612,0,20,2646.8,2701.5,2701.5,0
+overdeploy,0,ramp,4,4,"{""type"":""cast"",""uid"":30,""targets"":[74]}",0.6,1.49,59.057,0,20,2633,2697.1,2697.1,0
+overdeploy,2,ramp,6,1,"{""type"":""endTurn""}",1,0,,0,20,1671.1,2674,2674,0
+mana,1,aggro,1,2,"{""type"":""summon"",""uid"":16}",0.55,0.993,31.184,0,20,1711.5,2423.2,2423.2,0
+lookahead,0,control,6,1,"{""type"":""attack"",""uid"":15,""target"":{""kind"":""hq""}}",1,0,,20,20,4.2,64.3,64.3,0
+lookahead,2,ramp,6,2,"{""type"":""attack"",""uid"":85,""target"":{""kind"":""unit"",""uid"":44}}",0.9,0.469,34.699,0,20,2644.5,2698.1,2698.1,0

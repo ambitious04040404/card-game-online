@@ -1,0 +1,5 @@
+opponent,games,candidate_wins,candidate_losses,draws,score_rate,first_games,first_wins,second_games,second_wins,avg_turns
+control,4,4,0,0,1,2,2,2,2,9.75
+ramp,4,3,1,0,0.75,2,1,2,2,11
+strongest,4,4,0,0,1,2,2,2,2,8.25
+aoeTempo,4,3,1,0,0.75,2,1,2,2,10.75
