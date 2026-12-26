@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.97 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.104 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
@@ -34,29 +34,10 @@ function castleAttackDamage(s, attacker) {
   return attacker.atk + (isFinalShowdown(s) ? 1 : 0);
 }
 function isDecisiveManaActive(s) {
-  if (!isAccelerated(s))
-    return false;
-  if (s.decisiveManaActive === undefined && s.decisiveManaPendingFor === undefined)
-    return true;
-  return !!s.decisiveManaActive;
+  return isAccelerated(s);
 }
 function energyIncome(s, player) {
-  if (isDecisiveManaActive(s))
-    return 4;
-  const pendingFor = s.decisiveManaPendingFor;
-  if (pendingFor === null || pendingFor === undefined || player === undefined)
-    return 2;
-  if (player === pendingFor)
-    return 4;
-  return s.current === pendingFor ? 2 : 4;
-}
-function scheduleDecisiveMana(s, breaker) {
-  if (isDecisiveManaActive(s))
-    return;
-  if (s.decisiveManaPendingFor !== null && s.decisiveManaPendingFor !== undefined)
-    return;
-  s.decisiveManaActive = false;
-  s.decisiveManaPendingFor = breaker;
+  return isAccelerated(s) ? 4 : 2;
 }
 function effectiveCost(s, p, cardId) {
   const c = defOf(s, cardId);
@@ -252,8 +233,6 @@ function createGame(names, deckTypes, deckLabels, deckIds, rng = Math.random, cu
     uidCounter: 0,
     lastEvent: "",
     logSeq: 0,
-    decisiveManaActive: false,
-    decisiveManaPendingFor: null,
     customCards: customCards?.length ? Object.fromEntries(customCards.map((c) => [c.id, c])) : undefined
   };
   s.current = s.firstPlayer;
@@ -330,11 +309,7 @@ function startTurn(s, p) {
   for (const q of [0, 1])
     for (const u of s.players[q].front)
       u.guarded = false;
-  if (s.decisiveManaPendingFor === p) {
-    s.decisiveManaActive = true;
-    s.decisiveManaPendingFor = null;
-  }
-  const gain = isDecisiveManaActive(s) ? 4 : 2;
+  const gain = isAccelerated(s) ? 4 : 2;
   gainEnergy(pl, gain);
   const isFirstTurn = s.firstPlayer === p && pl.turnCount === 1;
   if (!isFirstTurn)
@@ -403,7 +378,7 @@ function canPlayReason(s, p, card) {
   const eff = effectiveCost(s, p, card.id);
   if (pl.energy < eff)
     return `マナが足りません（必要${eff}${eff < c.cost ? `・基本${c.cost}から軽減` : ""}／現在${pl.energy}）`;
-  if (spellEffectId(s, card.id) === "goyoku-na-shukuen" && op.bases.every((b) => b > 0))
+  if ((spellEffectId(s, card.id) === "goyoku-na-shukuen" || spellEffectId(s, card.id) === "chiisaki-monotachi-no-funki") && op.bases.every((b) => b > 0))
     return "相手の砦がまだ1つも破壊されていません";
   if ((spellEffectId(s, card.id) === "funsai-no-ichigeki" || spellEffectId(s, card.id) === "dragon-breath") && op.front.length === 0)
     return "相手の前衛にユニットがいません";
@@ -471,8 +446,7 @@ function castSpell(s, p, card, targetUids) {
         u.maxHp += 1;
         u.buffCount = (u.buffCount ?? 0) + 1;
       }
-      drawCards(s, p, 1);
-      log(s, buffed.length ? `自分の2コスト以下で効果がないユニット${buffed.length}体（${buffed.map((u) => `「${cardName(u.id, s)}」`).join("、")}）のAPとLPを+1した（永続）。1枚ドロー` : `対象になるユニット（2コスト以下で効果がないユニット、トークン除く）がいなかった。1枚ドロー`, "spell", { toUids: buffed.map((u) => u.uid) });
+      log(s, buffed.length ? `自分の前衛・後衛の2コスト以下で効果がないユニット${buffed.length}体（${buffed.map((u) => `「${cardName(u.id, s)}」`).join("、")}）のAPとLPを+1した（永続）` : `対象になるユニット（前衛・後衛の2コスト以下で効果がないユニット、トークン除く）がいなかった`, "spell", { toUids: buffed.map((u) => u.uid) });
       break;
     }
     case "raigeki":
@@ -627,10 +601,9 @@ function resolveAttackDamage(s, p, attacker, target, guard) {
     if ((op.bases[idx] ?? 0) <= 0) {
       log(s, `${op.name}の砦${idx + 1}が破壊された！（「${cardName(attacker.id, s)}」のアタック）`, "struct");
       if (!wasFinalShowdown && isFinalShowdown(s)) {
-        log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。${isDecisiveManaActive(s) ? "マナ収入は両者+4のままです" : "マナ収入+4は、最初に両砦を破壊した側の次のターン開始から両者とも始まります（破壊された側の直後のターンは+2のままです）"}`, "struct");
+        log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。マナ収入は次のターン開始から両者とも+4です`, "struct");
       } else if (!wasAccelerated && isAccelerated(s)) {
-        scheduleDecisiveMana(s, p);
-        log(s, `決戦状態！砦が2つとも破壊されたため、城を直接アタックできるようになります。マナ収入+4は、砦を破壊した側の次のターン開始から両者とも始まります（破壊された側の直後のターンは+2のままです）。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
+        log(s, `決戦状態！砦が2つとも破壊されたため、城を直接アタックできるようになります。次のターンから両者ともマナ収入+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
       }
       s.pending = { kind: "bonus", player: p, which: idx + 1 };
       log(s, `${pl.name}は戦利品を選んでください`, "struct");
@@ -696,10 +669,9 @@ function resolveSelfDamage(s, p, uid, idx, dmg) {
   if ((pl.bases[idx] ?? 0) <= 0) {
     log(s, `${pl.name}の砦${idx + 1}が破壊された！（「${name}」の召喚時効果。相手は戦利品を得ます）`, "struct");
     if (!wasFinalShowdown && isFinalShowdown(s)) {
-      log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。${isDecisiveManaActive(s) ? "マナ収入は両者+4のままです" : "マナ収入+4は、最初に両砦を破壊した側の次のターン開始から両者とも始まります（破壊された側の直後のターンは+2のままです）"}`, "struct");
+      log(s, `最終決戦状態！両者とも砦が2つとも破壊されたため、以降は城へのアタックのダメージが+1されます（AP+1。ガードされた場合はガードしたユニットへのダメージに+1は乗りません）。マナ収入は次のターン開始から両者とも+4です`, "struct");
     } else if (!wasAccelerated && isAccelerated(s)) {
-      scheduleDecisiveMana(s, p);
-      log(s, `決戦状態！砦が2つとも破壊されたため、城を直接アタックできるようになります。マナ収入+4は、砦を破壊した側の次のターン開始から両者とも始まります（破壊された側の直後のターンは+2のままです）。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
+      log(s, `決戦状態！砦が2つとも破壊されたため、城を直接アタックできるようになります。次のターンから両者ともマナ収入+4になります。砦を失った側の迎撃は、次のターンから対象を問わず3ダメージになります（このターンは城へのアタック宣言がなければ1ダメージ）`, "struct");
     }
     s.pending = { kind: "bonus", player: 1 - p, which: idx + 1 };
     log(s, `${op.name}は戦利品を選んでください`, "struct");
