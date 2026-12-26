@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.105 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.106 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, KOYOSEI_NO_MURE_TOKEN_COUNT, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
