@@ -1,4 +1,4 @@
-// サティスファクションバトル Ver1.3.106 ゲームエンジン（オンライン版から同期）
+// サティスファクションバトル Ver1.3.107 ゲームエンジン（オンライン版から同期）
 import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, KOYOSEI_NO_MURE_TOKEN_COUNT, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
@@ -945,7 +945,7 @@ function applyAction(s, p, action, rng = Math.random) {
       }
       const target = action.target;
       if (attacker.token && target.kind !== "unit")
-        return "トークンは砦・城をアタックできません";
+        return "奇襲ユニットは砦・城をアタックできません";
       if (target.kind === "unit") {
         if (!op.front.some((u) => u.uid === target.uid))
           return "アタック対象は相手の前衛のユニットです";
