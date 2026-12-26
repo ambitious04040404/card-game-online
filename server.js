@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.104）
+// サティスファクションバトル公開版サーバー（Ver1.3.105）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・カスタムデッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.104";
+const VERSION = "1.3.105";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -302,16 +302,28 @@ function validGameAction(action) {
 }
 function emptyChallengeState() {
   const stage = () => ({ cleared: false, wins: 0, losses: 0 });
-  return { tempo: stage(), strongest: stage(), haryu: stage() };
+  return { aggro: stage(), aoeTempo: stage(), haryu: stage() };
+}
+// 挑戦モードの段階は aggro（アグロ）→ aoeTempo（全体除去テンポ）→
+// haryu（覇竜デッキ）。旧編成（tempo／strongest）の記録は相手デッキが
+// 違うため新しい段階へ引き継がず、haryu だけ残す（オンライン版と同じ）
+function validStage(stage) {
+  return isObject(stage) && typeof stage.cleared === "boolean" &&
+    Number.isInteger(stage.wins) && stage.wins >= 0 && stage.wins <= 100000 &&
+    Number.isInteger(stage.losses) && stage.losses >= 0 && stage.losses <= 100000;
+}
+function normalizeChallengeState(state) {
+  if (!isObject(state)) return null;
+  if (["aggro", "aoeTempo", "haryu"].every((key) => validStage(state[key]))) {
+    return { aggro: state.aggro, aoeTempo: state.aoeTempo, haryu: state.haryu };
+  }
+  if (["tempo", "strongest", "haryu"].every((key) => validStage(state[key]))) {
+    return { ...emptyChallengeState(), haryu: state.haryu };
+  }
+  return null;
 }
 function validChallengeState(state) {
-  if (!isObject(state)) return false;
-  return ["tempo", "strongest", "haryu"].every((key) => {
-    const stage = state[key];
-    return isObject(stage) && typeof stage.cleared === "boolean" &&
-      Number.isInteger(stage.wins) && stage.wins >= 0 && stage.wins <= 100000 &&
-      Number.isInteger(stage.losses) && stage.losses >= 0 && stage.losses <= 100000;
-  });
+  return normalizeChallengeState(state) !== null;
 }
 function mergeChallengeState(a, b) {
   const mergeStage = (x, y) => ({
@@ -320,8 +332,8 @@ function mergeChallengeState(a, b) {
     losses: Math.max(x.losses, y.losses),
   });
   return {
-    tempo: mergeStage(a.tempo, b.tempo),
-    strongest: mergeStage(a.strongest, b.strongest),
+    aggro: mergeStage(a.aggro, b.aggro),
+    aoeTempo: mergeStage(a.aoeTempo, b.aoeTempo),
     haryu: mergeStage(a.haryu, b.haryu),
   };
 }
@@ -533,7 +545,7 @@ const actions = {
     }
     const merged = mergeChallengeState(
       challengeRecords.get(args.ownerKey) ?? emptyChallengeState(),
-      args.state,
+      normalizeChallengeState(args.state),
     );
     challengeRecords.set(args.ownerKey, merged);
     return { ok: true, state: merged };

@@ -1,5 +1,5 @@
-// サティスファクションバトル Ver1.3.104 ゲームエンジン（オンライン版から同期）
-import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, NORMAL_DECK } from "./cards.js";
+// サティスファクションバトル Ver1.3.105 ゲームエンジン（オンライン版から同期）
+import { CARDS, DECK_RECIPES, FLAVOR_TEXTS, KOYOSEI_NO_MURE_TOKEN_COUNT, NORMAL_DECK } from "./cards.js";
 import { DECK_TYPES } from "./cards.js";
 function defOf(s, id) {
   return s?.customCards?.[id] ?? CARDS[id];
@@ -544,12 +544,12 @@ function castSpell(s, p, card, targetUids) {
     }
     case "koyosei-no-mure":
       const tokenUids = [];
-      for (let i = 0;i < 4; i++) {
+      for (let i = 0;i < KOYOSEI_NO_MURE_TOKEN_COUNT; i++) {
         const token = { uid: ++s.uidCounter, id: "koyosei-token", atk: 1, hp: 1, maxHp: 1, attacksUsed: 0, guarded: false, token: true };
         tokenUids.push(token.uid);
         pl.front.push(token);
       }
-      log(s, `AP1/LP1の小妖精トークン4体を前衛に出した（奇襲：そのターンからユニットにのみアタックでき、砦・城にはアタックできない。ガードはできない）`, "spell", { toUids: tokenUids });
+      log(s, `AP1/LP1の小妖精トークン${KOYOSEI_NO_MURE_TOKEN_COUNT}体を前衛に出した（奇襲：そのターンからユニットにのみアタックでき、砦・城にはアタックできない。ガードはできない）`, "spell", { toUids: tokenUids });
       break;
     case "shuen": {
       const victims = op.front.concat(op.back);
@@ -1029,6 +1029,7 @@ export {
   DECK_RECIPES,
   DECK_TYPES,
   FLAVOR_TEXTS,
+  KOYOSEI_NO_MURE_TOKEN_COUNT,
   NORMAL_DECK,
   applyAction,
   applyDisconnectWin,
