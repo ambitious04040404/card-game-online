@@ -696,7 +696,7 @@ function beginCounter(s) {
     nextTurn(s);
     return;
   }
-  log(s, `${op.name}の${sourceName}から迎撃が発生（${dmg}ダメージ）${guaranteed && pl.baseDeclared === 0 ? "（迎撃保証）" : ""}。対象を選んでください`, "counter");
+  log(s, `${op.name}の${sourceName}から迎撃が発生（${dmg}ダメージ）${guaranteed && pl.baseDeclared === 0 ? "（迎撃保証）" : ""}。対象を選んでください`, "counter", { fromStruct: `${1 - p}-${sourceIdx}` });
   s.pending = { kind: "counterTarget", chooser: 1 - p, dmg, sourceIdx };
 }
 function applyCounterDamage(s, victim, dmg, sourceIdx, guarded) {
