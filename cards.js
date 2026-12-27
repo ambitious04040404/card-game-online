@@ -590,24 +590,6 @@ var DECK_RECIPES = {
     "reimei-no-tenshou-kishi": 3,
     shuen: 3
   },
-  strongest: {
-    "hoshikuzu-miko": 3,
-    "mori-koyosei": 3,
-    totsugekihei: 3,
-    "kage-okami": 3,
-    "goyoku-na-shukuen": 2,
-    "funsai-no-ichigeki": 2,
-    "soukan-no-kaze": 1,
-    "ono-senshi": 3,
-    "minarai-kenshi": 3,
-    "kogen-yagyu": 3,
-    kyosenshi: 3,
-    sokenshi: 2,
-    "ryu-kihei": 3,
-    "hono-majutsushi": 3,
-    "kaminari-madoushi": 1,
-    "koyosei-no-mure": 2
-  },
   "second-strongest": {
     "hoshikuzu-miko": 3,
     "mori-koyosei": 2,
@@ -714,12 +696,6 @@ var DECK_TYPES = [
     label: "ランプ",
     desc: "錬成で大型につなぐ",
     note: "壁で耐えながら錬成でマナを貯め、6コスト以上の大型ユニットと「終焉の光」につなげるデッキ。「静寂の鐘」2枚と「双風の嵐」2枚で相手の盤面を止め、「うどん」1枚で回復とドローをしながら耐え、終盤は【自傷:3】を持ち、決戦状態・最終決戦状態で【連撃】を得る「決戦の覇竜」3枚で締めます。"
-  },
-  {
-    id: "strongest",
-    label: "ミドルアグロ",
-    desc: "アグロ改・小妖精の群れ2枚",
-    note: "コスト5以下でそろえ、攻撃力の合計を最大化した速攻寄りのミドルアグロ。「小妖精の群れ」の頭数と「粉砕の一撃」2枚で相手の前衛を押し切り、「強欲な祝宴」2枚で手札も補充します。"
   },
   {
     id: "second-strongest",
