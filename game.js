@@ -941,7 +941,7 @@ function applyAction(s, p, action, rng = Math.random) {
         return hasDecisiveOnlyDoubleAttack(s, attacker) && !isAccelerated(s) ? "このユニットはアタック済みです（連撃は決戦状態・最終決戦状態のときだけ有効です）" : "このユニットはアタック済みです";
       }
       if (cantAttackActive(s, attacker, p)) {
-        return cantGuardActive(s, attacker, p) ? "静寂の鐘により、次の相手ターンの終了までアタックもガードもできません" : "冷凍アイスにより、このターンはアタックできません";
+        return cantGuardActive(s, attacker, p) ? "静寂の鐘により、次の相手ターンの終了までアタックもガードもできません" : "氷結の鎖により、このターンはアタックできません";
       }
       const target = action.target;
       if (attacker.token && target.kind !== "unit")
