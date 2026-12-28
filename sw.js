@@ -11,7 +11,7 @@
  */
 // v2: カード一覧でイラストが表示されない問題の修正に合わせて版を上げ、
 // 古い版のキャッシュ（旧ハッシュのアセット等）を activate 時に消す。
-const CACHE_NAME = "satisfaction-battle-v1.3.159";
+const CACHE_NAME = "satisfaction-battle-v1.3.160";
 const PRECACHE = [
   "./",
   "./manifest.webmanifest",
@@ -56,10 +56,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME)
-            .then((cache) => cache.put("./", copy))
-            .catch(() => { /* キャッシュできなくても表示は続ける */ });
+          // 正常な応答だけをトップ画面としてキャッシュする。
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME)
+              .then((cache) => cache.put("./", copy))
+              .catch(() => { /* キャッシュできなくても表示は続ける */ });
+          }
           return response;
         })
         .catch(() => caches.match("./", { ignoreSearch: true })
