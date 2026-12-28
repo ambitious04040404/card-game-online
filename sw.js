@@ -11,7 +11,7 @@
  */
 // v2: カード一覧でイラストが表示されない問題の修正に合わせて版を上げ、
 // 古い版のキャッシュ（旧ハッシュのアセット等）を activate 時に消す。
-const CACHE_NAME = "satisfaction-battle-v1.3.164-audio-off-double";
+const CACHE_NAME = "satisfaction-battle-v1.3.165-deck-builder";
 const PRECACHE = [
   "./",
   "./manifest.webmanifest",

@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.164）
+// サティスファクションバトル公開版サーバー（Ver1.3.165）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・カスタムデッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,13 +17,17 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.164";
+const VERSION = "1.3.165";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
-const indexHtml = readFileSync(join(ROOT, "index.html"));
+const builderTools = readFileSync(join(ROOT, "builder-tools.js"), "utf8");
+const indexHtml = Buffer.from(
+  readFileSync(join(ROOT, "index.html"), "utf8")
+    .replace("</body>", `<script>${builderTools}</script></body>`),
+);
 const manifest = readFileSync(join(ROOT, "manifest.webmanifest"));
 const serviceWorker = readFileSync(join(ROOT, "sw.js"));
 const assetData = JSON.parse(readFileSync(join(ROOT, "assets.json"), "utf8"));
