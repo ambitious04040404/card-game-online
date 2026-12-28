@@ -11,7 +11,7 @@
  */
 // v2: カード一覧でイラストが表示されない問題の修正に合わせて版を上げ、
 // 古い版のキャッシュ（旧ハッシュのアセット等）を activate 時に消す。
-const CACHE_NAME = "satisfaction-battle-v1.3.163";
+const CACHE_NAME = "satisfaction-battle-v1.3.164-audio-off-double";
 const PRECACHE = [
   "./",
   "./manifest.webmanifest",
@@ -54,7 +54,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-cache" })
         .then((response) => {
           // 正常な応答だけをトップ画面としてキャッシュする。
           if (response.ok) {
@@ -66,6 +66,24 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() => caches.match("./", { ignoreSearch: true })
+          .then((cached) => cached || Response.error())),
+    );
+    return;
+  }
+
+  // JS/CSSはnetwork-first。版が上がった時に古い音処理などを
+  // cache-firstで返し続けない。オフライン時だけキャッシュを使う。
+  if (url.pathname.endsWith(".js") || url.pathname.endsWith(".css")) {
+    event.respondWith(
+      fetch(request, { cache: "no-cache" })
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true })
           .then((cached) => cached || Response.error())),
     );
     return;
