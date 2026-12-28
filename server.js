@@ -1,7 +1,7 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.165）
+// サティスファクションバトル公開版サーバー（Ver1.3.166）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
-// ルーム・カスタムデッキ・挑戦記録はプロセス内メモリに保持する。
+// ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.165";
+const VERSION = "1.3.166";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -34,6 +34,27 @@ const assetData = JSON.parse(readFileSync(join(ROOT, "assets.json"), "utf8"));
 const assets = new Map(
   Object.entries(assetData).map(([name, base64]) => [name, Buffer.from(base64, "base64")]),
 );
+// 画面に出る「カスタムデッキ」をすべて「デッキ」にする。
+// 本体バンドル（assets.json）は変えず、配信時にJSだけ置き換える。
+// 内部の比較に使われている文字列も同じ置き換えを受けるので、判定はそのまま合う。
+for (const [name, buffer] of assets) {
+  if (!name.endsWith(".js")) continue;
+  let patched = buffer.toString("utf8");
+  const wordingPatches = [
+    ["＋ 新しいカスタムデッキを作る", "＋ 新しいデッキ"],
+    ["「新しいカスタムデッキを作る」", "「新しいデッキ」"],
+    ["名前・デッキ・カスタムデッキも", "名前・デッキも"],
+    // 画像まわりを下へ移したので、空の時の案内の「下で」は外す。
+    ["まだありません。下で作って保存してください。", "まだありません。作って保存してください。"],
+  ];
+  for (const [from, to] of wordingPatches) {
+    if (!patched.includes(from)) throw new Error("wording patch target not found: " + from);
+    patched = patched.replaceAll(from, to);
+  }
+  patched = patched.replaceAll("カスタムデッキ", "デッキ");
+  if (patched.includes("カスタムデッキ")) throw new Error("wording patch left a custom deck label");
+  assets.set(name, Buffer.from(patched));
+}
 const icons = new Map(
   ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"].map((name) => [
     name,
@@ -521,7 +542,7 @@ const actions = {
     }
     const err = validateDeckIds(ids);
     if (err) return { ok: false, error: err, id: null };
-    const name = args.name.replace(/\s+/g, " ").trim().slice(0, 24) || "カスタムデッキ";
+    const name = args.name.replace(/\s+/g, " ").trim().slice(0, 24) || "デッキ";
     let decks = customDecks.get(args.ownerKey);
     if (!decks) {
       decks = new Map();
@@ -534,7 +555,7 @@ const actions = {
       deck.updatedAt = Date.now();
       return { ok: true, error: null, id: args.id };
     }
-    if (decks.size >= 50) return { ok: false, error: "カスタムデッキは最大50個までです", id: null };
+    if (decks.size >= 50) return { ok: false, error: "デッキは最大50個までです", id: null };
     const id = `d${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
     decks.set(id, { id, name, counts: args.counts, createdAt: Date.now(), updatedAt: Date.now() });
     return { ok: true, error: null, id };

@@ -1,4 +1,4 @@
-// サティスファクションバトル デッキ編成の改善（Ver1.3.165）
+// サティスファクションバトル デッキ編成の改善（Ver1.3.166）
 // 確認用で確認したデッキ編成だけの改善を公開版へ反映したもの。
 (() => {
   "use strict";
@@ -6,6 +6,12 @@
   // 本体バンドルは変えず、この層だけで直す。
   const uxStyle = document.createElement("style");
   uxStyle.textContent = `
+    /* デッキ編成の説明文と「＋ 新しいデッキ」は出さない。
+       「画像からレシピをコピー」は保存済みデッキの下へ表示順だけで移す
+       （本体の再描画で条件付きの行が出入りしても崩れないため）。 */
+    .builder-panel{display:flex;flex-direction:column}
+    .builder-panel > .builder-intro{display:none!important}
+    .builder-new-deck{display:none!important}
     .builder-rows .btn{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:12px;font-size:20px;flex:none}
     .builder-tools{position:sticky;top:8px;z-index:20;margin-top:10px;
       background:linear-gradient(#241a3ef5,#171130f5);border:1px solid var(--border);
@@ -118,7 +124,7 @@
   document.body.append(builderBar);
   builderBar.querySelector("#builder-save").addEventListener("click", () => {
     const save = [...document.querySelectorAll("button")]
-      .find((b) => /カスタムデッキを(上書き)?保存/.test(uxText(b)));
+      .find((b) => /デッキを(上書き)?保存/.test(uxText(b)));
     if (save && !save.disabled) save.click();
   });
   builderBar.querySelector("#builder-name").addEventListener("click", () => {
@@ -129,9 +135,48 @@
     }
   });
 
+  // デッキ編成の上部を整える。説明文（.builder-intro）と
+  // 「＋ 新しいデッキ」ボタンは隠し、「画像からレシピをコピー」の一式は
+  // flexの表示順だけで保存済みデッキの下へ移す。DOM自体は動かさないので、
+  // 本体が読み取り結果などの条件付きの行を出し入れしても崩れない。
+  function arrangeBuilderPanel(panel) {
+    const children = [...panel.children];
+    const headingIndex = (text) => children.findIndex(
+      (el) => el.tagName === "H3" && uxText(el) === text,
+    );
+    const imageIndex = headingIndex("画像からレシピをコピー");
+    const savedIndex = children.findIndex(
+      (el) => el.tagName === "H3" && uxText(el).startsWith("保存済み"),
+    );
+    const newIndex = children.findIndex(
+      (el) => el.tagName === "BUTTON" && uxText(el).includes("新しいデッキ"),
+    );
+    const nameIndex = headingIndex("デッキ名");
+    if (imageIndex < 0 || savedIndex <= imageIndex
+        || newIndex < savedIndex || nameIndex <= newIndex) return;
+    panel.classList.add("builder-panel");
+    children[newIndex].classList.add("builder-new-deck");
+    children[newIndex].hidden = true;
+    const setOrder = (el, order) => {
+      const value = String(order);
+      if (el.style.order !== value) el.style.order = value;
+    };
+    children.forEach((el, index) => {
+      if (index >= imageIndex && index < savedIndex) {
+        // 画像まわりの一式は、保存済みデッキの下へ。
+        setOrder(el, newIndex * 10 + (index - imageIndex));
+      } else if (index === newIndex) {
+        // 「＋ 新しいデッキ」は表示しない。
+        setOrder(el, imageIndex * 10);
+      } else {
+        setOrder(el, index * 10);
+      }
+    });
+  }
+
   function uxBuilder() {
     const save = [...document.querySelectorAll("button")]
-      .find((b) => /カスタムデッキを(上書き)?保存/.test(uxText(b)));
+      .find((b) => /デッキを(上書き)?保存/.test(uxText(b)));
     if (!save) {
       builderLarge = false;
       syncBuilderLargeClass();
@@ -141,6 +186,14 @@
     syncBuilderLargeClass();
     const panel = save.closest(".panel") || document.body;
     panel.style.paddingBottom = "120px";
+    // 本体が再描画して戻しても、「＋ 新しいデッキ」は出さない。
+    [...panel.querySelectorAll("button")]
+      .filter((b) => uxText(b) === "＋ 新しいデッキ")
+      .forEach((b) => {
+        b.classList.add("builder-new-deck");
+        b.hidden = true;
+      });
+    arrangeBuilderPanel(panel);
     // 種類の絞り込み「呪文だけ」を「呪文」にする。
     // 本体が再描画して戻しても、refreshのたびに付け替える。
     const spellFilter = [...panel.querySelectorAll("button")]
