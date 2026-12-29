@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.167）
+// サティスファクションバトル公開版サーバー（Ver1.3.168）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.167";
+const VERSION = "1.3.168";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -69,6 +69,37 @@ for (const [name, buffer] of assets) {
   ];
   for (const [from, to] of soundPatches) {
     if (!patched.includes(from)) throw new Error("sound patch target not found: " + from.slice(0, 40));
+    patched = patched.replace(from, to);
+  }
+  // 破壊されなかった時の着弾音。
+  // 今までの damage は低い音中心でスマホでは小さく聞こえるため、
+  // ユニット／砦・城／迎撃で別々の、金属・石・矢の当たる音にする。
+  // 破壊時は今までの destroy / structDown のままなので区別がつく。
+  const hitSoundPatches = [
+    [
+      'case"damage":Re(0.16,{vol:0.2,filter:700}),J(120,0.22,{type:"sine",vol:0.22,glideTo:55}),ta();break;',
+      'case"unitHit":Re(0.22,{vol:0.34,filter:2800,type:"bandpass"}),Re(0.16,{vol:0.22,when:a+0.07,filter:1700,type:"bandpass"}),J(1244,0.28,{type:"square",vol:0.09,filter:3200}),J(1866,0.22,{type:"triangle",vol:0.06,when:a+0.02}),J(180,0.34,{type:"sine",vol:0.36,attack:0.004,glideTo:82}),J(330,0.3,{type:"sawtooth",vol:0.1,glideTo:165,filter:1800,filterTo:700}),ta();break;' +
+        'case"structHit":Re(0.42,{vol:0.38,filter:900}),Re(0.24,{vol:0.26,filter:2300,type:"bandpass"}),Re(0.28,{vol:0.2,when:a+0.11,filter:1200,type:"bandpass"}),J(92,0.55,{type:"sine",vol:0.48,attack:0.004,glideTo:44}),J(W(45),0.5,{type:"triangle",vol:0.2,when:a+0.03}),J(740,0.3,{type:"square",vol:0.055,filter:2600}),ta();break;' +
+        'case"counterHit":Re(0.2,{vol:0.32,filter:3400,type:"bandpass"}),Re(0.14,{vol:0.2,when:a+0.08,filter:2100,type:"bandpass"}),J(1174,0.26,{type:"square",vol:0.08,filter:3200}),J(1568,0.2,{type:"triangle",vol:0.06,when:a+0.02}),J(150,0.34,{type:"sine",vol:0.38,attack:0.004,glideTo:70}),J(392,0.28,{type:"sawtooth",vol:0.09,glideTo:196,filter:2000,filterTo:800}),ta();break;' +
+        'case"damage":Re(0.16,{vol:0.2,filter:700}),J(120,0.22,{type:"sine",vol:0.22,glideTo:55}),ta();break;',
+    ],
+    // 砦・城へのアタックで残り耐久が残る時だけ structHit。
+    // 耐久0の時は今までの damage の後に崩壊音 structDown が鳴る。
+    // 自傷（m）は今までの struct のまま。
+    [
+      'se:m?"struct":"damage"',
+      'se:m?"struct":Number(s[6])>0?"structHit":"damage"',
+    ],
+    // ユニットへのダメージは残りLPで分ける。
+    // 迎撃で残る時は counterHit、アタック／ガードのぶつかり合いで
+    // 残る時は unitHit、LP0の時と呪文ダメージは今までの damage。
+    [
+      'color:"#ff7a63",se:"damage"}),p++}}if(i.length)return i}',
+      'color:"#ff7a63",se:Number(h[3])<=0?"damage":m.includes("の迎撃")?"counterHit":n.includes("アタック対象のユニットから")||n.includes("ガードしたユニットから")?"unitHit":"damage"}),p++}}if(i.length)return i}',
+    ],
+  ];
+  for (const [from, to] of hitSoundPatches) {
+    if (!patched.includes(from)) throw new Error("hit sound patch target not found: " + from.slice(0, 40));
     patched = patched.replace(from, to);
   }
   assets.set(name, Buffer.from(patched));
