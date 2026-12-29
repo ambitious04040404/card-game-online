@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.170）
+// サティスファクションバトル公開版サーバー（Ver1.3.171）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,12 +17,12 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.170";
+const VERSION = "1.3.171";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
-// オンライン対戦の1ターン制限時間は2分。期限を過ぎたら自動でターン終了する。
+// オンライン対戦の1ターン制限時間は2分。期限を過ぎたらその人の負けになる。
 // テストで短くできるよう環境変数でも変えられるが、2分より長くはできない
 // （Renderの通常設定では未設定のまま使う）。
 const TURN_TIME_LIMIT_MS = (() => {
@@ -35,7 +35,7 @@ const TURN_TIME_LIMIT_MS = (() => {
 // サーバーが期限を持ち、ここではルーム応答に入る turnTimer を表示するだけ。
 // 真ん中の「あなたのターン／相手のターン」表示の横に並べるので、
 // カードや盤面に重ならない。狭い画面ではその下へ回り込む。
-// ガード・迎撃の選択中も表示は止まらない。CPU対戦では出ない。
+// ガード・迎撃の選択中は、選んでいる側の残り時間が減る。CPU対戦では出ない。
 const turnTimerTools = `
 (() => {
   if (window.__onlineTurnTimerInstalled) return;
@@ -193,6 +193,13 @@ for (const [name, buffer] of assets) {
     if (!patched.includes(from)) throw new Error("hit sound patch target not found: " + from.slice(0, 40));
     patched = patched.replace(from, to);
   }
+  // 時間切れ負けの結果理由。未対応だと「城を破壊しました」になってしまう。
+  const timeoutReasonFrom = 'g.winReason==="disconnect"?';
+  if (!patched.includes(timeoutReasonFrom)) throw new Error("timeout reason patch target not found");
+  patched = patched.replace(
+    timeoutReasonFrom,
+    'g.winReason==="timeout"?`${g.players[1-(g.winner??0)]?.name}の制限時間（2分）が切れたため敗北しました`:g.winReason==="disconnect"?',
+  );
   assets.set(name, Buffer.from(patched));
 }
 const icons = new Map(
@@ -356,10 +363,12 @@ function startState(room) {
 }
 
 // ---------- オンライン対戦のターン制限時間（1ターン2分） ----------
-// タイマーは「今のターン」に付く。ガード・迎撃・戦利品などの選択待ちでも
-// 止めない。期限が来たら未選択を既定の形で処理してから自動でターンを終え、
-// 迎撃の対象選択まで済ませて次のターンへ進める（選択待ちで止まらないため）。
-// マリガン中と対戦終了後はタイマーを出さない。CPU対戦には付かない。
+// 両者それぞれに、そのターン用の持ち時間（2分）を持つ。通常はターンプレイヤーの
+// 時間が減るが、ガード・迎撃などの選択待ちでは、選んでいる側の時間だけが減り、
+// もう一方は止まる。選択が終わるとターンプレイヤーの残り時間から再開する。
+// どちらの時間が切れても、その人の負けになる（自動ターン終了や自動選択はしない）。
+// マリガン中と対戦終了後はタイマーを出さない。
+// CPU対戦には付かない。
 function turnTimerKey(state) {
   const current = state.players[state.current];
   return `${state.turnNumber}:${state.current}:${current?.turnCount ?? 0}`;
@@ -378,6 +387,18 @@ function scheduleTurnTimer(room) {
   }, delay);
   room.turnTimerHandle.unref?.();
 }
+function pendingChooserSeat(state) {
+  const pend = state.pending;
+  if (!pend) return null;
+  switch (pend.kind) {
+    case "guard": return pend.defender;
+    case "counterTarget": return pend.chooser;
+    case "counterGuard":
+    case "bonus":
+    case "selfDamage": return pend.player;
+    default: return null;
+  }
+}
 function syncTurnTimer(room) {
   if (room.status !== "playing" || !room.state ||
       room.state.phase === "mulligan" || room.state.phase === "over") {
@@ -385,7 +406,23 @@ function syncTurnTimer(room) {
     return;
   }
   const key = turnTimerKey(room.state);
-  if (room.turnTimer?.key === key && room.turnTimer.deadlineAt > Date.now()) {
+  const now = Date.now();
+  // 選択待ちの間は選んでいる側、それ以外はターンプレイヤーの時間を減らす。
+  const activeSeat = pendingChooserSeat(room.state) ?? room.state.current;
+  if (room.turnTimer?.key === key && Array.isArray(room.turnTimer.remainingBySeat)) {
+    if (room.turnTimer.seat === activeSeat) {
+      scheduleTurnTimer(room);
+      return;
+    }
+    // 減る側が替わるので、今まで減っていた側の残りを保存して止め、
+    // 次に選ぶ側の残り時間から再開する。
+    const prevSeat = room.turnTimer.seat;
+    room.turnTimer.remainingBySeat[prevSeat] =
+      Math.max(0, room.turnTimer.deadlineAt - now);
+    if (room.turnTimerHandle) clearTimeout(room.turnTimerHandle);
+    room.turnTimerHandle = null;
+    room.turnTimer.seat = activeSeat;
+    room.turnTimer.deadlineAt = now + room.turnTimer.remainingBySeat[activeSeat];
     scheduleTurnTimer(room);
     return;
   }
@@ -393,9 +430,11 @@ function syncTurnTimer(room) {
   room.turnTimerHandle = null;
   room.turnTimer = {
     key,
-    seat: room.state.current,
+    seat: activeSeat,
+    turnSeat: room.state.current,
     limitMs: TURN_TIME_LIMIT_MS,
-    deadlineAt: Date.now() + TURN_TIME_LIMIT_MS,
+    remainingBySeat: [TURN_TIME_LIMIT_MS, TURN_TIME_LIMIT_MS],
+    deadlineAt: now + TURN_TIME_LIMIT_MS,
   };
   scheduleTurnTimer(room);
 }
@@ -406,42 +445,6 @@ function appendRoomLog(room, text) {
   if (state.log.length > 300) state.log.splice(0, state.log.length - 300);
   state.logSeq = (state.logSeq ?? state.log.length - 1) + 1;
   state.lastEvent = text;
-}
-function defaultPendingAction(room) {
-  const state = room.state;
-  const pend = state.pending;
-  if (!pend) return null;
-  switch (pend.kind) {
-    case "guard":
-      // 時間切れではガードしない。
-      return { seat: pend.defender, action: { type: "guard", uid: null } };
-    case "counterGuard":
-      // 迎撃も時間切れではガードしない。
-      return { seat: pend.player, action: { type: "guard", uid: null } };
-    case "bonus":
-      // 戦利品はマナを選ぶ（ドローでデッキ切れ負けにしないため）。
-      return {
-        seat: pend.player,
-        action: { type: "bonus", choice: pend.which === 1 ? "e1" : "e2" },
-      };
-    case "selfDamage": {
-      const bases = state.players[pend.player]?.bases ?? [];
-      const idx = bases.findIndex((hp) => hp > 0);
-      return {
-        seat: pend.player,
-        action: { type: "selfDamage", idx: idx >= 0 ? idx : 2 },
-      };
-    }
-    case "counterTarget": {
-      // 迎撃の対象はAPが一番高い前衛（同点なら残りLPが低い方）。
-      const target = [...(state.players[1 - pend.chooser]?.front ?? [])]
-        .sort((a, b) => b.atk - a.atk || a.hp - b.hp)[0];
-      if (!target) return null;
-      return { seat: pend.chooser, action: { type: "counterTarget", uid: target.uid } };
-    }
-    default:
-      return null;
-  }
 }
 function expireTurnTimer(room) {
   if (rooms.get(room.code) !== room) return;
@@ -454,28 +457,20 @@ function expireTurnTimer(room) {
     scheduleTurnTimer(room);
     return;
   }
-  const endingSeat = room.state.current;
-  const endingName = room.state.players[endingSeat]?.name ?? "プレイヤー";
-  appendRoomLog(room, `${endingName}の制限時間（2分）が切れたため、自動でターンを終了します`);
-  // 未選択（ガード・迎撃・戦利品など）を既定で処理し、同じターンのままなら
-  // ターン終了まで進める。迎撃の解決で次のターンへ移ったら、そこで止める。
-  for (let i = 0; i < 12 && room.state.phase !== "over"; i++) {
-    if (room.state.pending) {
-      const next = defaultPendingAction(room);
-      if (!next) {
-        room.state.pending = null;
-        continue;
-      }
-      if (applyAction(room.state, next.seat, next.action)) break;
-      continue;
-    }
-    if (room.state.current !== endingSeat) break;
-    // 【連撃】の2回目が残っていても、時間切れでは打たずに終える。
-    room.state.forcedSecondAttack = null;
-    if (applyAction(room.state, endingSeat, { type: "endTurn" })) break;
-  }
+  // 時間が減っていた側（ターンプレイヤー、またはガード・迎撃などを
+  // 選んでいた側）の負け。自動ターン終了や自動選択はしない。
+  const loserSeat = room.turnTimer.seat;
+  const winnerSeat = 1 - loserSeat;
+  const loserName = room.state.players[loserSeat]?.name ?? "プレイヤー";
+  const winnerName = room.state.players[winnerSeat]?.name ?? "プレイヤー";
+  appendRoomLog(room, `${loserName}の制限時間（2分）が切れたため敗北。${winnerName}の勝利！`);
+  room.state.phase = "over";
+  room.state.winner = winnerSeat;
+  room.state.winReason = "timeout";
+  room.state.pending = null;
+  room.state.forcedSecondAttack = null;
   saveRoom(room, {
-    status: room.state.phase === "over" ? "finished" : "playing",
+    status: "finished",
     rematchHost: 0,
     rematchGuest: 0,
   });
@@ -721,7 +716,7 @@ const actions = {
     const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (!room.state) return roomResult(room, seat, "対戦はまだ始まっていません");
-    // 期限を過ぎた操作は受け付けず、先に自動でターンを終える。
+    // 期限を過ぎた操作は受け付けず、先に時間切れ負けを確定させる。
     processExpiredTurnTimer(room);
     const err = applyAction(room.state, seat, args.action);
     if (err) return roomResult(room, seat, err);
