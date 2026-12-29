@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.168）
+// サティスファクションバトル公開版サーバー（Ver1.3.169）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,16 +17,100 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.168";
+const VERSION = "1.3.169";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
+// オンライン対戦の1ターン制限時間は2分。期限を過ぎたら自動でターン終了する。
+// テストで短くできるよう環境変数でも変えられるが、2分より長くはできない
+// （Renderの通常設定では未設定のまま使う）。
+const TURN_TIME_LIMIT_MS = (() => {
+  const fromEnv = Number(process.env.TURN_TIME_LIMIT_MS);
+  if (!Number.isFinite(fromEnv) || fromEnv <= 0) return 120_000;
+  return Math.min(120_000, Math.max(250, Math.floor(fromEnv)));
+})();
+
+// オンライン対戦のターン残り時間表示。
+// サーバーが期限を持ち、ここではルーム応答に入る turnTimer を表示するだけ。
+// ガード・迎撃の選択中も表示は止まらない。CPU対戦では出ない。
+const turnTimerTools = `
+(() => {
+  if (window.__onlineTurnTimerInstalled) return;
+  window.__onlineTurnTimerInstalled = true;
+  const style = document.createElement("style");
+  style.textContent =
+    "#online-turn-timer{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);" +
+    "left:50%;transform:translateX(-50%);z-index:10003;pointer-events:none;" +
+    "padding:7px 14px;border-radius:999px;white-space:nowrap;" +
+    "color:#ffe9a8;background:rgba(20,12,24,.88);" +
+    "border:1.5px solid rgba(255,215,106,.9);" +
+    "box-shadow:0 6px 18px rgba(0,0,0,.55);" +
+    "font:900 15px/1.2 system-ui,sans-serif;letter-spacing:.04em}" +
+    "#online-turn-timer[hidden]{display:none}" +
+    "#online-turn-timer.is-low{color:#fff;background:rgba(122,31,43,.94);border-color:#ffb3ab}";
+  document.head.append(style);
+  const turnTimerEl = document.createElement("div");
+  turnTimerEl.id = "online-turn-timer";
+  turnTimerEl.hidden = true;
+  turnTimerEl.setAttribute("role", "timer");
+  document.body.append(turnTimerEl);
+  let turnTimerState = null;
+  function updateTurnTimerFromRoom(room) {
+    if (!room || typeof room !== "object" || !("turnTimer" in room)) return;
+    if (!room.turnTimer || room.status !== "playing" || !room.view || room.view.phase !== "main") {
+      turnTimerState = null;
+      turnTimerEl.hidden = true;
+      return;
+    }
+    turnTimerState = {
+      seat: room.seat,
+      timerSeat: room.turnTimer.seat,
+      pendingKind: (room.view.pending && room.view.pending.kind) || null,
+      expiresAt: performance.now() + Math.max(0, room.turnTimer.remainingMs || 0),
+      receivedAt: performance.now(),
+    };
+    refreshTurnTimer();
+  }
+  function refreshTurnTimer() {
+    if (!turnTimerState) { turnTimerEl.hidden = true; return; }
+    const stale = performance.now() - turnTimerState.receivedAt > 10000;
+    if (stale || !document.querySelector(".battle-arena-wrap .arena")) {
+      turnTimerEl.hidden = true;
+      return;
+    }
+    const remainSec = Math.max(0, Math.ceil((turnTimerState.expiresAt - performance.now()) / 1000));
+    const clock = Math.floor(remainSec / 60) + ":" + String(remainSec % 60).padStart(2, "0");
+    const who = turnTimerState.pendingKind === "guard" || turnTimerState.pendingKind === "counterGuard"
+      ? "ガード選択中"
+      : turnTimerState.pendingKind === "counterTarget"
+        ? "迎撃選択中"
+        : turnTimerState.seat === turnTimerState.timerSeat ? "あなたのターン" : "相手のターン";
+    const label = who + "｜ターン残り " + clock;
+    if (turnTimerEl.textContent !== label) turnTimerEl.textContent = label;
+    turnTimerEl.classList.toggle("is-low", remainSec <= 10);
+    turnTimerEl.hidden = false;
+  }
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const response = await nativeFetch(...args);
+    try {
+      const input = args[0];
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (new URL(url, location.href).pathname.endsWith("/actions")) {
+        response.clone().json().then((body) => updateTurnTimerFromRoom(body && body.data)).catch(() => {});
+      }
+    } catch {}
+    return response;
+  };
+  window.setInterval(refreshTurnTimer, 250);
+})();
+`;
 
 const builderTools = readFileSync(join(ROOT, "builder-tools.js"), "utf8");
 const indexHtml = Buffer.from(
   readFileSync(join(ROOT, "index.html"), "utf8")
-    .replace("</body>", `<script>${builderTools}</script></body>`),
+    .replace("</body>", `<script>${builderTools}</script><script>${turnTimerTools}</script></body>`),
 );
 const manifest = readFileSync(join(ROOT, "manifest.webmanifest"));
 const serviceWorker = readFileSync(join(ROOT, "sw.js"));
@@ -177,7 +261,20 @@ function opponentIdleMs(room, seat) {
   return Math.max(0, Date.now() - (seen ?? room.updatedAt));
 }
 function roomResult(room, seat, error = null) {
+  // ポーリングで取りに来た時点でも、期限を過ぎていれば先に自動終了させる。
+  // 通常はサーバー側のタイマーでも同じ処理が走る。
+  processExpiredTurnTimer(room);
   const idleMs = seat !== null ? opponentIdleMs(room, seat) : null;
+  const now = Date.now();
+  const turnTimer = room.turnTimer
+    ? {
+        seat: room.turnTimer.seat,
+        limitMs: room.turnTimer.limitMs,
+        deadlineAt: room.turnTimer.deadlineAt,
+        remainingMs: Math.max(0, room.turnTimer.deadlineAt - now),
+        serverNow: now,
+      }
+    : null;
   return {
     ok: !error,
     error,
@@ -194,6 +291,7 @@ function roomResult(room, seat, error = null) {
     opponentIdleSec: idleMs === null ? null : Math.floor(idleMs / 1000),
     disconnectClaimInSec:
       idleMs === null ? null : Math.max(0, Math.ceil((DISCONNECT_CLAIM_AFTER_MS - idleMs) / 1000)),
+    turnTimer,
     view: room.state && seat !== null ? viewFor(room.state, seat) : null,
   };
 }
@@ -213,6 +311,7 @@ function emptyResult(error) {
     rematchTheirs: false,
     opponentIdleSec: null,
     disconnectClaimInSec: null,
+    turnTimer: null,
     view: null,
   };
 }
@@ -248,15 +347,152 @@ function startState(room) {
     [],
   );
 }
+
+// ---------- オンライン対戦のターン制限時間（1ターン2分） ----------
+// タイマーは「今のターン」に付く。ガード・迎撃・戦利品などの選択待ちでも
+// 止めない。期限が来たら未選択を既定の形で処理してから自動でターンを終え、
+// 迎撃の対象選択まで済ませて次のターンへ進める（選択待ちで止まらないため）。
+// マリガン中と対戦終了後はタイマーを出さない。CPU対戦には付かない。
+function turnTimerKey(state) {
+  const current = state.players[state.current];
+  return `${state.turnNumber}:${state.current}:${current?.turnCount ?? 0}`;
+}
+function clearTurnTimer(room) {
+  if (room.turnTimerHandle) clearTimeout(room.turnTimerHandle);
+  room.turnTimerHandle = null;
+  room.turnTimer = null;
+}
+function scheduleTurnTimer(room) {
+  if (!room.turnTimer || room.turnTimerHandle) return;
+  const delay = Math.max(0, room.turnTimer.deadlineAt - Date.now());
+  room.turnTimerHandle = setTimeout(() => {
+    room.turnTimerHandle = null;
+    expireTurnTimer(room);
+  }, delay);
+  room.turnTimerHandle.unref?.();
+}
+function syncTurnTimer(room) {
+  if (room.status !== "playing" || !room.state ||
+      room.state.phase === "mulligan" || room.state.phase === "over") {
+    clearTurnTimer(room);
+    return;
+  }
+  const key = turnTimerKey(room.state);
+  if (room.turnTimer?.key === key && room.turnTimer.deadlineAt > Date.now()) {
+    scheduleTurnTimer(room);
+    return;
+  }
+  if (room.turnTimerHandle) clearTimeout(room.turnTimerHandle);
+  room.turnTimerHandle = null;
+  room.turnTimer = {
+    key,
+    seat: room.state.current,
+    limitMs: TURN_TIME_LIMIT_MS,
+    deadlineAt: Date.now() + TURN_TIME_LIMIT_MS,
+  };
+  scheduleTurnTimer(room);
+}
+function appendRoomLog(room, text) {
+  const state = room.state;
+  if (!state) return;
+  state.log.push({ text, kind: "system" });
+  if (state.log.length > 300) state.log.splice(0, state.log.length - 300);
+  state.logSeq = (state.logSeq ?? state.log.length - 1) + 1;
+  state.lastEvent = text;
+}
+function defaultPendingAction(room) {
+  const state = room.state;
+  const pend = state.pending;
+  if (!pend) return null;
+  switch (pend.kind) {
+    case "guard":
+      // 時間切れではガードしない。
+      return { seat: pend.defender, action: { type: "guard", uid: null } };
+    case "counterGuard":
+      // 迎撃も時間切れではガードしない。
+      return { seat: pend.player, action: { type: "guard", uid: null } };
+    case "bonus":
+      // 戦利品はマナを選ぶ（ドローでデッキ切れ負けにしないため）。
+      return {
+        seat: pend.player,
+        action: { type: "bonus", choice: pend.which === 1 ? "e1" : "e2" },
+      };
+    case "selfDamage": {
+      const bases = state.players[pend.player]?.bases ?? [];
+      const idx = bases.findIndex((hp) => hp > 0);
+      return {
+        seat: pend.player,
+        action: { type: "selfDamage", idx: idx >= 0 ? idx : 2 },
+      };
+    }
+    case "counterTarget": {
+      // 迎撃の対象はAPが一番高い前衛（同点なら残りLPが低い方）。
+      const target = [...(state.players[1 - pend.chooser]?.front ?? [])]
+        .sort((a, b) => b.atk - a.atk || a.hp - b.hp)[0];
+      if (!target) return null;
+      return { seat: pend.chooser, action: { type: "counterTarget", uid: target.uid } };
+    }
+    default:
+      return null;
+  }
+}
+function expireTurnTimer(room) {
+  if (rooms.get(room.code) !== room) return;
+  if (room.status !== "playing" || !room.state ||
+      room.state.phase === "mulligan" || room.state.phase === "over") {
+    syncTurnTimer(room);
+    return;
+  }
+  if (!room.turnTimer || room.turnTimer.deadlineAt > Date.now()) {
+    scheduleTurnTimer(room);
+    return;
+  }
+  const endingSeat = room.state.current;
+  const endingName = room.state.players[endingSeat]?.name ?? "プレイヤー";
+  appendRoomLog(room, `${endingName}の制限時間（2分）が切れたため、自動でターンを終了します`);
+  // 未選択（ガード・迎撃・戦利品など）を既定で処理し、同じターンのままなら
+  // ターン終了まで進める。迎撃の解決で次のターンへ移ったら、そこで止める。
+  for (let i = 0; i < 12 && room.state.phase !== "over"; i++) {
+    if (room.state.pending) {
+      const next = defaultPendingAction(room);
+      if (!next) {
+        room.state.pending = null;
+        continue;
+      }
+      if (applyAction(room.state, next.seat, next.action)) break;
+      continue;
+    }
+    if (room.state.current !== endingSeat) break;
+    // 【連撃】の2回目が残っていても、時間切れでは打たずに終える。
+    room.state.forcedSecondAttack = null;
+    if (applyAction(room.state, endingSeat, { type: "endTurn" })) break;
+  }
+  saveRoom(room, {
+    status: room.state.phase === "over" ? "finished" : "playing",
+    rematchHost: 0,
+    rematchGuest: 0,
+  });
+  syncTurnTimer(room);
+}
+function processExpiredTurnTimer(room) {
+  if (!room?.turnTimer) return;
+  if (room.turnTimer.deadlineAt <= Date.now()) expireTurnTimer(room);
+}
 function deleteWaitingRoomsFor(token) {
   for (const [code, room] of rooms) {
-    if (room.hostToken === token && room.status === "waiting") rooms.delete(code);
+    if (room.hostToken === token && room.status === "waiting") {
+      clearTurnTimer(room);
+      rooms.delete(code);
+    }
   }
 }
 function cleanupRooms() {
   const now = Date.now();
   for (const [code, room] of rooms) {
-    if (now - room.updatedAt > 7 * 24 * 3600 * 1000) rooms.delete(code);
+    if (now - room.updatedAt > 7 * 24 * 3600 * 1000) {
+      clearTurnTimer(room);
+      rooms.delete(code);
+    }
   }
 }
 function makeWaitingRoom(args, deck, matchKind) {
@@ -286,6 +522,8 @@ function makeWaitingRoom(args, deck, matchKind) {
       guestSeenAt: null,
       rematchHost: 0,
       rematchGuest: 0,
+      turnTimer: null,
+      turnTimerHandle: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -306,6 +544,7 @@ function joinWaitingRoom(room, args, deck) {
     status: "playing",
   });
   room.state = startState(room);
+  syncTurnTimer(room);
   return room;
 }
 function matchmake(args, kind) {
@@ -314,6 +553,7 @@ function matchmake(args, kind) {
   const now = Date.now();
   for (const [code, room] of rooms) {
     if (room.status === "waiting" && room.matchKind === kind && now - room.updatedAt > 90_000) {
+      clearTurnTimer(room);
       rooms.delete(code);
     }
   }
@@ -474,6 +714,8 @@ const actions = {
     const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     if (!room.state) return roomResult(room, seat, "対戦はまだ始まっていません");
+    // 期限を過ぎた操作は受け付けず、先に自動でターンを終える。
+    processExpiredTurnTimer(room);
     const err = applyAction(room.state, seat, args.action);
     if (err) return roomResult(room, seat, err);
     saveRoom(room, {
@@ -482,6 +724,7 @@ const actions = {
       rematchHost: 0,
       rematchGuest: 0,
     });
+    syncTurnTimer(room);
     return roomResult(room, seat);
   },
   claimDisconnectWin(args) {
@@ -491,6 +734,7 @@ const actions = {
     const seat = seatOf(room, args.token);
     if (seat === null) return emptyResult("このルームの参加者ではありません");
     touchRoomSeen(room, seat);
+    processExpiredTurnTimer(room);
     if (room.status !== "playing" || !room.state) {
       return roomResult(room, seat, "対戦中だけ不戦勝を請求できます");
     }
@@ -503,6 +747,7 @@ const actions = {
     const err = applyDisconnectWin(room.state, seat);
     if (err) return roomResult(room, seat, err);
     saveRoom(room, { ...seenPatch(seat), status: "finished", rematchHost: 0, rematchGuest: 0 });
+    syncTurnTimer(room);
     return roomResult(room, seat);
   },
   rematchRoom(args) {
@@ -543,6 +788,7 @@ const actions = {
       patch.rematchGuest = 0;
     }
     saveRoom(room, patch);
+    syncTurnTimer(room);
     return roomResult(room, seat);
   },
   cancelRoom(args) {
@@ -551,6 +797,7 @@ const actions = {
     if (!room) return { ok: true, error: null };
     if (room.hostToken !== args.token) return { ok: false, error: "ホストだけが取り消せます" };
     if (room.status !== "waiting") return { ok: false, error: "対戦開始後は取り消せません（投了してください）" };
+    clearTurnTimer(room);
     rooms.delete(room.code);
     return { ok: true, error: null };
   },
