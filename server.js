@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.166）
+// サティスファクションバトル公開版サーバー（Ver1.3.167）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.166";
+const VERSION = "1.3.167";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -53,6 +53,24 @@ for (const [name, buffer] of assets) {
   }
   patched = patched.replaceAll("カスタムデッキ", "デッキ");
   if (patched.includes("カスタムデッキ")) throw new Error("wording patch left a custom deck label");
+  // ホームの音スイッチはBGMとSEを一緒にオン／オフする。
+  // 設定画面で片方だけオフにしている場合は「音が鳴る側」として扱い、
+  // 押すと両方オフ、もう一度押すと両方オンになる。設定画面側の
+  // SE・BGM個別スイッチはそのまま残す。
+  const soundPatches = [
+    [
+      'className:`home-bgm-toggle${xe.bgm?"":" is-off"}`,"aria-pressed":xe.bgm,"aria-label":xe.bgm?"BGMをオフにする":"BGMをオンにする",title:xe.bgm?"BGMをオフにする":"BGMをオンにする",onPointerDown:(e)=>e.stopPropagation(),onTouchEnd:(e)=>e.stopPropagation(),onClick:(e)=>{e.stopPropagation();let Q=!xe.bgm;if(Q)Aa();za({bgm:Q})}',
+      'className:`home-bgm-toggle${xe.bgm||xe.se?"":" is-off"}`,"aria-pressed":xe.bgm||xe.se,"aria-label":xe.bgm||xe.se?"音をオフにする":"音をオンにする",title:xe.bgm||xe.se?"音をオフにする":"音をオンにする",onPointerDown:(e)=>e.stopPropagation(),onTouchEnd:(e)=>e.stopPropagation(),onClick:(e)=>{e.stopPropagation();let Q=!(xe.bgm||xe.se);if(Q)Aa();za({bgm:Q,se:Q})}',
+    ],
+    [
+      'o("span",{"aria-hidden":"true",children:xe.bgm?"ON":"OFF"})',
+      'o("span",{"aria-hidden":"true",children:xe.bgm||xe.se?"ON":"OFF"})',
+    ],
+  ];
+  for (const [from, to] of soundPatches) {
+    if (!patched.includes(from)) throw new Error("sound patch target not found: " + from.slice(0, 40));
+    patched = patched.replace(from, to);
+  }
   assets.set(name, Buffer.from(patched));
 }
 const icons = new Map(
