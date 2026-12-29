@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.169）
+// サティスファクションバトル公開版サーバー（Ver1.3.170）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.169";
+const VERSION = "1.3.170";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -33,6 +33,8 @@ const TURN_TIME_LIMIT_MS = (() => {
 
 // オンライン対戦のターン残り時間表示。
 // サーバーが期限を持ち、ここではルーム応答に入る turnTimer を表示するだけ。
+// 真ん中の「あなたのターン／相手のターン」表示の横に並べるので、
+// カードや盤面に重ならない。狭い画面ではその下へ回り込む。
 // ガード・迎撃の選択中も表示は止まらない。CPU対戦では出ない。
 const turnTimerTools = `
 (() => {
@@ -40,13 +42,12 @@ const turnTimerTools = `
   window.__onlineTurnTimerInstalled = true;
   const style = document.createElement("style");
   style.textContent =
-    "#online-turn-timer{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);" +
-    "left:50%;transform:translateX(-50%);z-index:10003;pointer-events:none;" +
-    "padding:7px 14px;border-radius:999px;white-space:nowrap;" +
+    "#online-turn-timer{flex:none;align-self:center;pointer-events:none;" +
+    "padding:5px 11px;border-radius:999px;white-space:nowrap;" +
     "color:#ffe9a8;background:rgba(20,12,24,.88);" +
     "border:1.5px solid rgba(255,215,106,.9);" +
-    "box-shadow:0 6px 18px rgba(0,0,0,.55);" +
-    "font:900 15px/1.2 system-ui,sans-serif;letter-spacing:.04em}" +
+    "box-shadow:0 4px 14px rgba(0,0,0,.55);" +
+    "font:900 13.5px/1.25 system-ui,sans-serif;letter-spacing:.04em}" +
     "#online-turn-timer[hidden]{display:none}" +
     "#online-turn-timer.is-low{color:#fff;background:rgba(122,31,43,.94);border-color:#ffb3ab}";
   document.head.append(style);
@@ -54,7 +55,17 @@ const turnTimerTools = `
   turnTimerEl.id = "online-turn-timer";
   turnTimerEl.hidden = true;
   turnTimerEl.setAttribute("role", "timer");
-  document.body.append(turnTimerEl);
+  // 真ん中のターン表示（.mid-turn）のすぐ横へ置く。
+  // 盤面が描き直されて外れたら、次の更新で置き直す。
+  function placeTurnTimer() {
+    const midTurn = document.querySelector(".battle-arena-wrap .arena .midbar .mid-turn");
+    if (!midTurn || !midTurn.parentElement) return false;
+    if (turnTimerEl.parentElement !== midTurn.parentElement ||
+        turnTimerEl.previousElementSibling !== midTurn) {
+      midTurn.after(turnTimerEl);
+    }
+    return true;
+  }
   let turnTimerState = null;
   function updateTurnTimerFromRoom(room) {
     if (!room || typeof room !== "object" || !("turnTimer" in room)) return;
@@ -81,15 +92,11 @@ const turnTimerTools = `
     }
     const remainSec = Math.max(0, Math.ceil((turnTimerState.expiresAt - performance.now()) / 1000));
     const clock = Math.floor(remainSec / 60) + ":" + String(remainSec % 60).padStart(2, "0");
-    const who = turnTimerState.pendingKind === "guard" || turnTimerState.pendingKind === "counterGuard"
-      ? "ガード選択中"
-      : turnTimerState.pendingKind === "counterTarget"
-        ? "迎撃選択中"
-        : turnTimerState.seat === turnTimerState.timerSeat ? "あなたのターン" : "相手のターン";
-    const label = who + "｜ターン残り " + clock;
+    // どちらのターンかは横の表示で分かるので、ここは残り時間だけにする。
+    const label = "ターン残り " + clock;
     if (turnTimerEl.textContent !== label) turnTimerEl.textContent = label;
     turnTimerEl.classList.toggle("is-low", remainSec <= 10);
-    turnTimerEl.hidden = false;
+    turnTimerEl.hidden = !placeTurnTimer();
   }
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
