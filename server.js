@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.171）
+// サティスファクションバトル公開版サーバー（Ver1.3.172）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.171";
+const VERSION = "1.3.172";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -114,10 +114,29 @@ const turnTimerTools = `
 })();
 `;
 
+// 最終点検（2026-12-30）で残った改行・重なりの直し。
+// 本体バンドルは変えず、表示だけをこの層で整える。ルール・カード・レシピは不変。
+const displayFixes = `
+<style id="display-fixes-20261230">
+/* 文節の途中で改行しない（対応ブラウザでは文節単位で折る） */
+.menu-panel p,.cc-sub,.starter-banner p,.tutorial-popup-body,
+.challenge-stage-desc,.keyword-desc,.deck-picker-desc{
+  word-break:auto-phrase;line-break:strict;overflow-wrap:anywhere}
+/* 設定のホーム曲ボタン：説明を1行に収める（「夕方の／城門」で割れていた） */
+button[aria-label^="ホーム曲"] span:last-child{
+  white-space:nowrap;font-size:11px;letter-spacing:-.03em}
+/* バトル入口：固定の「バトル開始」に案内文の下部が隠れないよう、
+   スクロールで最後まで読める余白を足す */
+.setup-panel{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))!important}
+.starter-banner{margin-bottom:28px}
+/* デッキ編成：下部固定バーに最後の行や絞り込みが隠れないよう余白を足す */
+.builder-panel{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
+</style>`;
+
 const builderTools = readFileSync(join(ROOT, "builder-tools.js"), "utf8");
 const indexHtml = Buffer.from(
   readFileSync(join(ROOT, "index.html"), "utf8")
-    .replace("</body>", `<script>${builderTools}</script><script>${turnTimerTools}</script></body>`),
+    .replace("</body>", `${displayFixes}<script>${builderTools}</script><script>${turnTimerTools}</script></body>`),
 );
 const manifest = readFileSync(join(ROOT, "manifest.webmanifest"));
 const serviceWorker = readFileSync(join(ROOT, "sw.js"));
