@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.172）
+// サティスファクションバトル公開版サーバー（Ver1.3.173）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.172";
+const VERSION = "1.3.173";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -212,6 +212,42 @@ for (const [name, buffer] of assets) {
     if (!patched.includes(from)) throw new Error("hit sound patch target not found: " + from.slice(0, 40));
     patched = patched.replace(from, to);
   }
+  // 音が二重になる問題の直し（Ver1.3.173）。
+  // 曲切り替え・背景からの復帰・AudioContext再開が重なると、同じ
+  // ステップを再予約し、古いGainへ予約済みの長い音と重なって聞こえる。
+  // 古いGainは即切り離し、BGM予約は再入せず、背景では予約せず、
+  // 同じ効果音の同時呼び出しは1回だけ鳴らす。
+  const audioDoublePatches = [
+    [
+      'try{let e=Ua.currentTime;old.gain.cancelScheduledValues(e);old.gain.setValueAtTime(old.gain.value,e);old.gain.linearRampToValueAtTime(0,e+0.03);window.setTimeout(()=>{try{old.disconnect()}catch{}},120)}catch{try{old.disconnect()}catch{}}',
+      'try{old.gain.cancelScheduledValues(Ua.currentTime);old.gain.value=0}catch{}try{old.disconnect()}catch{}',
+    ],
+    [
+      'function wo(){let e=Ua;if(!e||e.state!=="running")return;if(Ln<e.currentTime-0.25)Ln=e.currentTime+0.06;while(Ln<e.currentTime+0.35)Zw(qo,Ln),Ln+=P8(),qo++}',
+      'var __woBusy173=!1;function wo(){let e=Ua;if(!e||e.state!=="running"||document.hidden||__woBusy173)return;__woBusy173=!0;try{if(Ln<e.currentTime-0.25)Ln=e.currentTime+0.06;while(Ln<e.currentTime+0.35)Zw(qo,Ln),Ln+=P8(),qo++}finally{__woBusy173=!1}}',
+    ],
+    [
+      'function _t(e){if(!xe.se)return;Kw(e)}',
+      'var __seLast173={};function _t(e){if(!xe.se)return;let n=performance.now();if(n-(__seLast173[e]||0)<70)return;__seLast173[e]=n;Kw(e)}',
+    ],
+    [
+      'function Zl(){let muted=!xe.bgm&&!mp;',
+      'function Zl(){if(document.hidden)return;let muted=!xe.bgm&&!mp;',
+    ],
+    [
+      'document.addEventListener("visibilitychange",()=>{if(!document.hidden)So(),resetBgmOutput164(!xe.bgm),Ln=0})',
+      'document.addEventListener("visibilitychange",()=>{if(document.hidden)resetBgmOutput164(!0),Ln=0;else So(),resetBgmOutput164(!xe.bgm),Ln=0,Zl(),cr!==null&&wo()}),window.addEventListener("pagehide",()=>{resetBgmOutput164(!0),Ln=0})',
+    ],
+  ];
+  for (const [from, to] of audioDoublePatches) {
+    if (!patched.includes(from)) throw new Error("audio double patch target not found: " + from.slice(0, 40));
+    patched = patched.replace(from, to);
+  }
+  // 背景にいる間に曲切り替え等が走っても、ミュートを解除しない。
+  patched = patched.replaceAll(
+    "resetBgmOutput164(!xe.bgm)",
+    "resetBgmOutput164(document.hidden||!xe.bgm)",
+  );
   // 時間切れ負けの結果理由。未対応だと「城を破壊しました」になってしまう。
   const timeoutReasonFrom = 'g.winReason==="disconnect"?';
   if (!patched.includes(timeoutReasonFrom)) throw new Error("timeout reason patch target not found");
