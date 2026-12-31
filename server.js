@@ -1,4 +1,4 @@
-// サティスファクションバトル公開版サーバー（Ver1.3.173）
+// サティスファクションバトル公開版サーバー（Ver1.3.174）
 // オンライン版スペースの最新ゲームエンジン（game.js / cards.js）と
 // クライアントバンドル（index.html + assets.json）を配信する。
 // ルーム・デッキ・挑戦記録はプロセス内メモリに保持する。
@@ -17,7 +17,7 @@ import {
   viewFor,
 } from "./game.js";
 
-const VERSION = "1.3.173";
+const VERSION = "1.3.174";
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DISCONNECT_CLAIM_AFTER_MS = 90_000;
@@ -210,6 +210,21 @@ for (const [name, buffer] of assets) {
   ];
   for (const [from, to] of hitSoundPatches) {
     if (!patched.includes(from)) throw new Error("hit sound patch target not found: " + from.slice(0, 40));
+    patched = patched.replace(from, to);
+  }
+  // ユニット同士のバトルで破壊されなかった側のダメージ演出（Ver1.3.174）。
+  // ログ後半「「攻め手」にアタック対象のユニットから2ダメージ」は
+  // 今までの判定（に＋数字／に＋◯の迎撃＋数字）に合わず、
+  // 攻めた側が生き残った時に揺れ・赤い光・ダメージ数字が出なかった。
+  // ガードされた時の「ガードしたユニットから」も同じ。
+  const damageFxPatches = [
+    [
+      '/「(.+?)」に(?:.+?の迎撃)?(\\d+)ダメージ（残りLP(\\d+)）/',
+      '/「(.+?)」に(?:.+?(?:の迎撃|から))?(\\d+)ダメージ（残りLP(\\d+)）/',
+    ],
+  ];
+  for (const [from, to] of damageFxPatches) {
+    if (!patched.includes(from)) throw new Error("damage fx patch target not found: " + from.slice(0, 40));
     patched = patched.replace(from, to);
   }
   // 音が二重になる問題の直し（Ver1.3.173）。
